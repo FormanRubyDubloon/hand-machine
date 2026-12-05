@@ -13,6 +13,7 @@ import {
   amountOf, byUseFirst, cap, distance, factsOf, type Counts, entryTotal, haveText, isBulk, isStaple, lower, matchesName, namesOf, needOf, normalise, openUnit, plural,
   recipeInfo, settle, soldAt, stockOf, categoriesAtoZ, listRows, listTotal, money, withStock, type Items, type Reason,
   aisleKey, aisleLabel, aisleTitle, compareAisles, DEFAULT_AISLES, itemAisle, storeAisles, tagsOf, withAisle, withTags, type AisleValue,
+  aisleGuessReason, guessAisle, guessAisles, type AisleGuess,
 } from "../../pantry-app/src/model"
 import { unitPair } from "../../shared/src/rows"
 import type { Location, SharedIngredient, SharedItem, SharedRecipe, SharedStore } from "../../shared/src/pantry"
@@ -175,6 +176,18 @@ function parseAisle(store: SharedStore, v: unknown): AisleValue | null {
   if (place) return (store.places ?? []).find((p) => p.toLowerCase() === place.toLowerCase()) ?? cap(place)
   throw new ToolError("An aisle is a whole number above 0, or the name of a place such as Freezer. null clears it.")
 }
+
+// ---------- aisle guesses (27 Nov 2026; Claude since 5 Dec 2026) ----------
+// The apps guess an item's aisle in a store from the tags of items already placed there (guessAisles in the model).
+// Claude sees the same guesses, says why, and saves them only after the user agrees, as for any aisle change.
+// "Not this" is kept on each phone or browser and isn't synced, so Claude can't see guesses the user turned down.
+
+/** Every store's guesses, in the stores' order, or one store's. */
+const guessesIn = (data: PantryData, store?: SharedStore): AisleGuess[] =>
+  (store ? [store] : data.stores).flatMap((s) => guessAisles(s, Object.values(data.items)))
+
+/** "4 of your 5 Tins & jars items are in aisle 7". */
+const guessWhy = (data: PantryData, g: AisleGuess) => aisleGuessReason(g, data.categories.find((c) => c.id === g.tagId)?.name ?? "tagged")
 
 /** A store with a new place added, if the aisle is one it doesn't have yet. */
 const withPlace = (store: SharedStore, a: AisleValue | null): SharedStore =>
@@ -440,7 +453,7 @@ export const tools: Tool[] = [
     name: "search_pantry",
     title: "Search the pantry",
     description:
-      "Look up pantry items and their stock. Each line gives the id, what's in stock, whether it's a Staple (an item with a minimum to keep), whether it's low or out, how many are on the shopping list, the soonest use-by date, location, tags, its aisle in each store, when it was last bought and price each (marked \"(estimate)\" when it's a guess rather than one the user gave). With no query and no filter it lists everything.",
+      "Look up pantry items and their stock. Each line gives the id, what's in stock, whether it's a Staple (an item with a minimum to keep), whether it's low or out, how many are on the shopping list, the soonest use-by date, location, tags, its aisle in each store (and, where it has none, the app's guess from its tags, not saved: see get_aisle_guesses), when it was last bought and price each (marked \"(estimate)\" when it's a guess rather than one the user gave). With no query and no filter it lists everything.",
     inputSchema: {
       type: "object",
       properties: {
@@ -474,26 +487,27 @@ export const tools: Tool[] = [
         const near = q ? nearItems(data.items, q) : []
         return near.length ? `Nothing matches. Did you mean: ${idList(near)}?` : "Nothing matches."
       }
-      return `${plural(list.length, "item")}:\n${list.map((i) => itemLine(i, data.categories, data.stores)).join("\n")}`
+      const guesses = guessesIn(data)
+      return `${plural(list.length, "item")}:\n${list.map((i) => itemLine(i, data.categories, data.stores, guesses)).join("\n")}`
     },
   },
   {
     name: "get_shopping_list",
     title: "Get the shopping list",
     description:
-      "What's on the shopping list and why: Staples below their minimum, things for recipes the user wants to cook, and things added by hand or by Claude. Lines marked ORDERED are already ordered (online, say), so not to buy in a shop; they stay on the list until they arrive. Give a store to get it in the order the user walks it: No aisle first, then the numbered aisles, then its places, each item in its own aisle there, with things for other stores listed apart. Without a store it's A to Z. Each line has its cost (price each times how many), and the list starts with an estimated total: it leaves out lines with no price and says how many there are, and it's approximate when any line is unpriced or uses an estimated price.",
+      "What's on the shopping list and why: Staples below their minimum, things for recipes the user wants to cook, and things added by hand or by Claude. Lines marked ORDERED are already ordered (online, say), so not to buy in a shop; they stay on the list until they arrive. Give a store to get it in the order the user walks it: No aisle first, then the numbered aisles, then its places, each item in its own aisle there, with things for other stores listed apart. An item under No aisle may carry the app's guess (\"guess: aisle 7\"), which isn't saved; it stays under No aisle until the user agrees to it (accept_aisle_guesses). Without a store it's A to Z. Each line has its cost (price each times how many), and the list starts with an estimated total: it leaves out lines with no price and says how many there are, and it's approximate when any line is unpriced or uses an estimated price.",
     inputSchema: { type: "object", properties: { store: { type: "string", description: "A store's name or id (get_categories_and_stores)." } } },
     annotations: { readOnlyHint: true },
     async run(args, { data }) {
       const rows = listRows(data.items)
       if (!rows.length) return "The shopping list is empty."
       const cost = (r: (typeof rows)[number]) => (r.item.price ? `${money(r.item.price * r.qty)}${r.item.priceEstimate ? " (estimate)" : ""}` : "no price")
-      const line = (r: (typeof rows)[number]) => `- ${r.item.oneOff ? r.item.name : amountOf(r.item, r.qty)} [id: ${r.item.id}]${r.item.ordered ? " · ORDERED" : ""} · ${r.reasons.map((x) => reasonText(x, r.item)).join("; ")} · ${cost(r)}`
+      const line = (r: (typeof rows)[number], note = "") => `- ${r.item.oneOff ? r.item.name : amountOf(r.item, r.qty)} [id: ${r.item.id}]${r.item.ordered ? " · ORDERED" : ""} · ${r.reasons.map((x) => reasonText(x, r.item)).join("; ")} · ${cost(r)}${note}`
       const store = findStore(data, args.store)
       const out: string[] = []
       if (store) {
         const here = rows.filter((r) => soldAt(r.item, store))
-        if (store.noAisleNumbers) out.push(`${store.name} (no aisle numbers), A to Z:`, ...here.map(line))
+        if (store.noAisleNumbers) out.push(`${store.name} (no aisle numbers), A to Z:`, ...here.map((r) => line(r)))
         else {
           out.push(`${store.name}, in the order it's walked:`)
           const groups = new Map<string, { aisle: AisleValue | null; rows: typeof rows }>()
@@ -504,15 +518,21 @@ export const tools: Tool[] = [
             g.rows.push(r)
             groups.set(k, g)
           }
+          // Guesses stay under No aisle, noted, as on the phone: a wrong guess in the walk is worse than none.
+          const all = Object.values(data.items)
+          const guess = (r: (typeof rows)[number]) => {
+            const g = r.item.oneOff ? null : guessAisle(store, all, r.item)
+            return g ? ` · guess: ${aisleTitle(g.aisle).toLowerCase()} (not saved)` : ""
+          }
           for (const g of [...groups.values()].sort((x, y) => compareAisles(store, x.aisle, y.aisle))) {
             const label = aisleLabel(store, g.aisle)
-            out.push(`${aisleTitle(g.aisle)}${label ? ` (${label})` : ""}:`, ...g.rows.map(line))
+            out.push(`${aisleTitle(g.aisle)}${label ? ` (${label})` : ""}:`, ...g.rows.map((r) => line(r, g.aisle === null ? guess(r) : "")))
           }
         }
         const elsewhere = rows.filter((r) => !soldAt(r.item, store))
-        if (elsewhere.length) out.push(`For other stores:`, ...elsewhere.map(line))
+        if (elsewhere.length) out.push(`For other stores:`, ...elsewhere.map((r) => line(r)))
       } else {
-        out.push("A to Z:", ...[...rows].sort((a, b) => a.item.name.localeCompare(b.item.name)).map(line))
+        out.push("A to Z:", ...[...rows].sort((a, b) => a.item.name.localeCompare(b.item.name)).map((r) => line(r)))
       }
       return `${plural(rows.length, "thing")} on the list.\n${totalText(listTotal(rows))}\n${out.join("\n")}`
     },
@@ -625,6 +645,31 @@ export const tools: Tool[] = [
         return `- ${s.name} [id: ${s.id}]${s.kind ? ` · ${s.kind}` : ""}: ${storeText(s, data.items)}`
       })
       return [`Tags: ${categoriesAtoZ(data.categories).map((c) => `${c.name} [id: ${c.id}]`).join(", ")}`, "Stores:", ...stores].join("\n")
+    },
+  },
+  {
+    name: "get_aisle_guesses",
+    title: "Get aisle guesses",
+    description:
+      "The aisles Collca guesses for items that have no aisle yet in a store, the same guesses the apps show under To review. Each comes from the item's tags: where most of a tag's items already placed in that store share an aisle, its other items probably go there too, and each guess says why (\"4 of your 5 Tinned items are in aisle 7\"). It guesses only when the vote is clear, and never for stores with no aisle numbers or one-off items. Guesses aren't saved: to save some, list them for the user with the reasons, ask, then use accept_aisle_guesses. The user may already have turned a guess down on their phone (that isn't shared), so if they say no, leave it.",
+    inputSchema: { type: "object", properties: { store: { type: "string", description: "Optional: one store's name or id. Leave out for every store." } } },
+    annotations: { readOnlyHint: true },
+    async run(args, { data }) {
+      const one = findStore(data, args.store)
+      const stores = one ? [one] : data.stores
+      if (!stores.length) return "There are no stores yet, so there's nothing to guess."
+      const out: string[] = []
+      let n = 0
+      for (const s of stores) {
+        if (s.noAisleNumbers) { if (one) out.push(`${s.name} has no aisle numbers, so its items have no aisles to guess.`); continue }
+        const gs = guessesIn(data, s)
+        n += gs.length
+        if (!gs.length) { if (one) out.push(`No guesses for ${s.name}: either every item has an aisle there, or the items placed so far don't agree enough to guess from.`); continue }
+        out.push(`${s.name} [id: ${s.id}], ${plural(gs.length, "guess", "guesses")}:`)
+        for (const g of gs) out.push(`- ${data.items[g.itemId].name} [id: ${g.itemId}] → ${aisleTitle(g.aisle)} · ${guessWhy(data, g)}`)
+      }
+      if (!one && !n) return "No aisle guesses: either items already have their aisles, or the items placed so far don't agree enough to guess from."
+      return out.join("\n")
     },
   },
 
@@ -1124,6 +1169,57 @@ export const tools: Tool[] = [
       // A new place for the store: it joins the store's places, after the others.
       if (storeChange) await commitStores(ctx, { save: [storeChange], title: `${storeChange.name}: added the place ${(storeChange.places ?? []).at(-1)}` })
       return `Changed. ${itemLine(ctx.data.items[i.id], ctx.data.categories, ctx.data.stores)}`
+    },
+  },
+  {
+    name: "accept_aisle_guesses",
+    title: "Save aisle guesses",
+    description:
+      "Saves some of Collca's aisle guesses (get_aisle_guesses) as the items' aisles, like Yes or Accept all under To review in the apps. An edit: list each item with its store, the guessed aisle and why, ask the user once, then call with confirmed: true for the ones they agreed to. One History entry covers the lot, so it can be undone in Collca in one go the same day. To put an item somewhere other than its guess, use update_item.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        guesses: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { item: itemRef, store: { type: "string", description: "The store's id or name." } },
+            required: ["item", "store"],
+          },
+          description: "The guesses to save, each an item and a store. It saves the aisle get_aisle_guesses gives for that item there.",
+        },
+        confirmed,
+      },
+      required: ["guesses", "confirmed"],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    async run(args, ctx) {
+      const list = Array.isArray(args.guesses) ? (args.guesses as Json[]) : []
+      if (!list.length) throw new ToolError("Give guesses: a list of { item, store } from get_aisle_guesses.")
+      // Work out every guess before saving any, so one that's gone stops the lot.
+      const all = Object.values(ctx.data.items)
+      const byId = new Map<string, SharedItem>()
+      const said: string[] = []
+      for (const g of list) {
+        const i = findItem(ctx.data.items, g.item)
+        const store = findStore(ctx.data, g.store)
+        if (!store) throw new ToolError(`Say which store ${i.name}'s aisle is in. Nothing was changed.`)
+        const was = itemAisle(i, store)
+        if (was !== null) throw new ToolError(`${i.name} already has an aisle at ${store.name} (${aisleTitle(was)}), so there's no guess to save. Use update_item to move it. Nothing was changed.`)
+        const guess = guessAisle(store, all, i)
+        if (!guess) throw new ToolError(`There's no guess for ${i.name} at ${store.name} now. Run get_aisle_guesses again. Nothing was changed.`)
+        byId.set(i.id, withAisle(byId.get(i.id) ?? i, store.id, guess.aisle))
+        said.push(`${i.name}: ${store.name} ${aisleTitle(guess.aisle).toLowerCase()}`)
+      }
+      needConfirmed(args, `saving ${plural(said.length, "aisle guess", "aisle guesses")}`)
+      const items = [...byId.values()]
+      await commit(ctx, {
+        items,
+        title: said.length === 1 ? `Aisle for ${items[0].name}` : `Aisles for ${plural(items.length, "item")}, from guesses`,
+        detail: said.join(", "),
+        itemIds: items.map((i) => i.id),
+      })
+      return `Saved ${plural(said.length, "aisle")}:\n${said.map((l) => `- ${l}`).join("\n")}`
     },
   },
   {

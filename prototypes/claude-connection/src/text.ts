@@ -2,7 +2,7 @@
 // rephrases for the chat, so these favour being unambiguous (ids, ISO dates) over being pretty.
 import {
   aisleTitle, daysUntil, haveText, isBulk, isOpenLow, itemAisle, money, isStaple, locationLabel, needOf, normalise, recipeInfo, shortNames, soonest, stockOf, tagsOf,
-  type IngredientRow, type Items,
+  type AisleGuess, type IngredientRow, type Items,
 } from "../../pantry-app/src/model"
 import { minutesText, type Category, type SharedItem, type SharedRecipe, type SharedStore } from "../../shared/src/pantry"
 
@@ -17,7 +17,7 @@ export function dateWithDays(iso: string) {
   return `${iso.slice(0, 10)} (${rel})`
 }
 
-export function itemLine(i: SharedItem, categories: Category[], stores: SharedStore[] = []) {
+export function itemLine(i: SharedItem, categories: Category[], stores: SharedStore[] = [], guesses: AisleGuess[] = []) {
   const parts = [`${i.name} [id: ${i.id}]`, `have ${haveText(i)}`]
   if (isBulk(i)) parts.push("bulk (counted in whole packs)")
   parts.push(isStaple(i) ? `Staple, keep ${i.target}` : "not a Staple")
@@ -45,6 +45,12 @@ export function itemLine(i: SharedItem, categories: Category[], stores: SharedSt
   // Its aisle in each store that has one (Batch 4c).
   const aisles = stores.flatMap((s) => { const a = itemAisle(i, s); return a === null ? [] : [`${s.name} ${aisleTitle(a).toLowerCase()}`] })
   if (aisles.length) parts.push(`aisles: ${aisles.join(", ")}`)
+  // Where it has none, the app's guess from its tags (27 Nov 2026): not saved until the user agrees.
+  const guessed = guesses.filter((g) => g.itemId === i.id).flatMap((g) => {
+    const s = stores.find((x) => x.id === g.storeId)
+    return s ? [`${s.name} ${aisleTitle(g.aisle).toLowerCase()}`] : []
+  })
+  if (guessed.length) parts.push(`aisle guesses (not saved): ${guessed.join(", ")}`)
   if (i.boughtAt) parts.push(`last bought ${i.boughtAt}`)
   if (i.otherNames?.length) parts.push(`also called ${i.otherNames.join(", ")}`)
   if (i.brand) parts.push(`brand: ${i.brand}`)
