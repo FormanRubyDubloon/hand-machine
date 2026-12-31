@@ -17,6 +17,7 @@ import {
 import { href, navigate, type RecipesTab } from "../router"
 import { usePantry } from "../state"
 import { Eyebrow, ExpiryAlert, Field, NewPill, SidePanel, Stepper } from "../components"
+import { RecipeNotes } from "../recipe-notes"
 import { pluralise } from "./item-panel"
 import { RecipeEditor } from "./recipe-edit"
 import { ItemPicker } from "../link-picker"
@@ -325,12 +326,7 @@ export function RecipeBody({ recipe, tab, serves, setServes }: { recipe: Recipe;
             </li>
           ))}
         </ol>
-        {recipe.notes && (
-          <div className="mt-2 flex flex-col gap-1 border-l-2 border-primary pl-4">
-            <Eyebrow>My notes</Eyebrow>
-            <span className="text-sm">{recipe.notes}</span>
-          </div>
-        )}
+        <RecipeNotes notes={recipe.notes} />
       </section>
     </div>
   )
