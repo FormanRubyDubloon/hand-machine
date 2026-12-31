@@ -1,4 +1,4 @@
-// Settings › Stores: the stores you shop in ("Using" marks the ones picked for the list), and Add a store.
+// Settings › Stores: the stores you shop in ("Using" marks the one picked for the list), and Add a store.
 import { router } from "expo-router"
 import { ChevronRight } from "lucide-react-native"
 import * as React from "react"
@@ -21,7 +21,7 @@ export default function Stores() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <SheetHeader back={{ label: "Settings", onPress: () => router.back() }} full onDone={() => leave(name.trim())} />
       <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }} keyboardShouldPersistTaps="handled">
-        <Caption style={{ fontSize: 15 }}>Pick one store on your list and it follows that store's aisles.</Caption>
+        <Caption style={{ fontSize: 15 }}>Pick a store on your list and it follows that store's aisles.</Caption>
         <View style={{ borderTopWidth: 1, borderTopColor: c.line }}>
           {state.stores.map((s) => {
             const numbered = storeAisles(s, Object.values(state.items)).length
@@ -31,7 +31,7 @@ export default function Stores() {
                   <Text style={{ fontFamily: font.medium, fontSize: 18, color: c.ink }}>{s.name}</Text>
                   <Caption>{s.noAisleNumbers ? "A to Z, no aisle numbers" : numbered ? `${plural(numbered, "aisle")} known so far` : "No aisles known yet"}</Caption>
                 </View>
-                {state.shopAt.includes(s.id) && <Pill label="Using" />}
+                {state.shopAt === s.id && <Pill label="Using" />}
                 <ChevronRight size={22} color={c.muted} />
               </Press>
             )

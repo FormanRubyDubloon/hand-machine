@@ -1,4 +1,4 @@
-// Aisle guesses as rows (27 Nov 2026): each item with no aisle in a store picked in Shop at (every store with none picked), the aisle its tags
+// Aisle guesses as rows (27 Nov 2026): each item with no aisle in the store picked in Shop at (every store with none picked), the aisle its tags
 // suggest and why, with Yes, Change (the aisle question) and Not this. The To review screen's Aisles tab.
 import { router } from "expo-router"
 import * as React from "react"

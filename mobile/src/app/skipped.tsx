@@ -29,7 +29,7 @@ export default function Skipped() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 20, gap: 12 }}>
         <Caption style={{ fontSize: 15 }}>
           {rows.length
-            ? `Still to buy, just not ${store ? `at ${store.name}` : "this time"}. They come back when you change stores or start a new list.`
+            ? `Still to buy, just not ${store ? `at ${store.name}` : "this time"}. They come back when you change store or start a new list.`
             : "Nothing skipped."}
         </Caption>
         <View style={{ borderTopWidth: rows.length ? 1 : 0, borderTopColor: c.line }}>

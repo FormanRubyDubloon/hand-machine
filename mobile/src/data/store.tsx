@@ -14,7 +14,7 @@ import { factsOf, type Counts } from "../../../prototypes/pantry-app/src/model"
 import { itemPrint } from "../logic/merge"
 import { uid } from "../logic/actions"
 import { refreshShop } from "../logic/list"
-import { boughtAtStore } from "../logic/shop-at"
+import { boughtAtStore, savedShopAt } from "../logic/shop-at"
 import { demoState } from "./demo"
 import { DEMO, configured, supabase } from "./supabase"
 import { emptyState, type HistoryEntry, type Item, type PhoneState } from "./state"
@@ -122,7 +122,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       if (!saved && DEMO) saved = demoState()
       if (saved) {
-        const next = { ...emptyState(), ...saved }
+        const next = { ...emptyState(), ...saved, shopAt: savedShopAt(saved.shopAt) }
         ref.current = next
         setState(next)
       }

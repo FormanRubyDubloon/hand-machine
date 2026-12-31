@@ -65,10 +65,10 @@ export type PhoneState = {
   outbox: HistoryEntry[]
   conflicts: Conflict[]
   /**
-   * Shop at (31 Dec 2026): the stores picked for the list. Empty is All stores; NO_STORE by itself is items with no
+   * Shop at (31 Dec 2026): whose items the list shows: a store's id, "" for All stores, or NO_STORE for items with no
    * store (src/logic/shop-at.ts). Kept on this phone, not synced. It replaced `storeId`, the one store you were in.
    */
-  shopAt: string[]
+  shopAt: string
   /** "Suggest the store I'm in" turned on (31 Dec 2026). Kept on this phone, not synced. */
   suggestStore?: boolean
   /**
@@ -121,7 +121,7 @@ export const emptyState = (): PhoneState => ({
   synced: null,
   outbox: [],
   conflicts: [],
-  shopAt: [],
+  shopAt: "",
   aisle: 0,
   shop: null,
   theme: "system",

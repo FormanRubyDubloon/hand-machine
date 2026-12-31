@@ -7,7 +7,7 @@ import {
 } from "../../../prototypes/pantry-app/src/model"
 import type { PhoneState, Shop } from "../data/state"
 import { count } from "./phrases"
-import { NO_STORE, oneStore, onlyNoStore, showsAt } from "./shop-at"
+import { NO_STORE, oneStore, showsAt } from "./shop-at"
 
 /** Shopping by aisle (the walk round the store) or by tag (Batch 4, 24 Nov 2026). Kept on this phone. */
 export type GroupBy = "aisle" | "tag"
@@ -196,7 +196,7 @@ export function rowsOf(state: Pick<PhoneState, "items" | "shop">): Row[] {
   })
 }
 
-/** The rows for the stores picked in Shop at. Anything else waits for its own store. */
+/** The rows for what's picked in Shop at. Anything else waits for its own store. */
 export const storeRows = (state: Pick<PhoneState, "items" | "shop" | "shopAt">) => rowsOf(state).filter((r) => showsAt(r.item, state.shopAt))
 
 /** Still to get, but not on this list: for other stores, or with no store set. Ordered ones don't count: they're coming. */
@@ -210,11 +210,11 @@ export function elsewhereText(state: Pick<PhoneState, "items" | "shop" | "shopAt
   const others = rows.length - none
   const things = (n: number) => `${n} ${n === 1 ? "thing" : "things"}`
   // Under No store, everything left out has a store, so there are no "other" ones.
-  const forStores = onlyNoStore(state) ? "with a store" : "for other stores"
+  const forStores = state.shopAt === NO_STORE ? "with a store" : "for other stores"
   return [others && `${things(others)} ${forStores}`, none && `${others ? none : things(none)} with no store`].filter(Boolean).join(" and ")
 }
 
-/** The rows on screen: for the stores picked, not skipped this shop, and let through by the filters. */
+/** The rows on screen: for the choice in Shop at, not skipped this shop, and let through by the filters. */
 export const shownRows = (state: Pick<PhoneState, "items" | "shop" | "filter" | "shopAt">) =>
   storeRows(state).filter((r) => !r.skipped && matchesFilter(r, state.filter))
 
@@ -265,7 +265,7 @@ export function shopGroups(state: Pick<PhoneState, "items" | "shop" | "stores" |
 
 /**
  * Whether ticking this item should ask for its aisle (Batch 4): you're in one store, it has aisle numbers, the item
- * has no aisle there yet, and the setting is on. With All stores or several there's no telling which store it was.
+ * has no aisle there yet, and the setting is on. With All stores there's no telling which store it was.
  */
 export function asksForAisle(state: Pick<PhoneState, "stores" | "shopAt" | "noAislePrompt">, item: Item) {
   const store = oneStore(state)
@@ -306,9 +306,9 @@ export type NextStore = { id: string; name: string; rows: Row[]; names: string }
 export function whereNext(state: Pick<PhoneState, "items" | "shop" | "stores" | "shopAt">): NextStore[] {
   const left = leftAfter(state)
   return [...state.stores, { id: NO_STORE, name: "No store" }]
-    .filter((s) => !state.shopAt.includes(s.id))
+    .filter((s) => s.id !== state.shopAt)
     .map(({ id, name }) => {
-      const rows = left.filter((r) => showsAt(r.item, [id])).sort((a, b) => a.item.name.localeCompare(b.item.name))
+      const rows = left.filter((r) => showsAt(r.item, id)).sort((a, b) => a.item.name.localeCompare(b.item.name))
       const names = rows.map((r, k) => {
         const n = k === 0 ? r.item.name : r.item.name.toLowerCase()
         return r.left > 1 ? `${n} × ${r.left}` : n

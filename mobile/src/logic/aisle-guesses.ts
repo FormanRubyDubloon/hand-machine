@@ -5,19 +5,19 @@
 import { aisleGuessReason, aisleKey, guessAisle, guessAisles, type AisleGuess, type Item, type Store } from "../../../prototypes/pantry-app/src/model"
 import type { PhoneState } from "../data/state"
 import { setItemAisle } from "./actions"
-import { pickedStores } from "./shop-at"
+import { pickedStore } from "./shop-at"
 
 const noKey = (g: Pick<AisleGuess, "storeId" | "itemId">) => `${g.storeId}:${g.itemId}`
 const saidNo = (s: Pick<PhoneState, "aisleNo">, g: AisleGuess) => s.aisleNo?.[noKey(g)] === aisleKey(g.aisle)
 
 /**
- * Guesses you haven't said no to, for the stores picked in Shop at, or for every store with none picked (as on the
+ * Guesses you haven't said no to, for the store picked in Shop at, or for every store with none picked (as on the
  * web; 31 Dec 2026). Store by store, A to Z in each.
  */
 export function guessesToCheck(s: Pick<PhoneState, "items" | "stores" | "shopAt" | "aisleNo">): AisleGuess[] {
-  const picked = pickedStores(s)
+  const picked = pickedStore(s)
   const items = Object.values(s.items)
-  return (picked.length ? picked : s.stores).flatMap((store) => guessAisles(store, items)).filter((g) => !saidNo(s, g))
+  return (picked ? [picked] : s.stores).flatMap((store) => guessAisles(store, items)).filter((g) => !saidNo(s, g))
 }
 
 /** The guess for one item in a store, unless you've said no to it. For the aisle question. */

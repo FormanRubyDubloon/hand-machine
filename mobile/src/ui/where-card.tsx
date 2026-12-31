@@ -6,7 +6,7 @@ import { MapPin, X } from "lucide-react-native"
 import { Text, View } from "react-native"
 import { useStore } from "../data/store"
 import { useWhere } from "../data/where"
-import { chooseStores } from "../logic/actions"
+import { chooseStore } from "../logic/actions"
 import { notHere, whereQuestion } from "../logic/places"
 import { Button, InfoBox, Press, Toggle } from "./kit"
 import { font, useColours } from "./theme"
@@ -19,7 +19,7 @@ export function WhereCard({ toList }: { toList?: boolean }) {
   const one = suggested.length === 1
 
   const yes = (id: string, name: string) => {
-    local((s) => chooseStores(s, [id]))
+    local((s) => chooseStore(s, id))
     say(`Shopping at ${name}.`)
     if (toList) router.navigate("/list")
   }
@@ -61,7 +61,7 @@ export function SuggestStoreToggle() {
           ? "Location is off for Collca. Turn it on in your iPhone's Settings."
           : problem === "rough"
             ? "Collca only gets a rough area. Turn on Precise Location for it in your iPhone's Settings."
-          : "Learns where a store is when you tick things off with only that store picked. Uses your location only while the app is open, and keeps it on this phone."
+          : "Learns where a store is when you tick things off with that store picked. Uses your location only while the app is open, and keeps it on this phone."
       }
       value={on}
       onChange={(want) => {
