@@ -9,7 +9,7 @@ import { FilterChips } from "@/components/ui/filter-chips"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
   aisleKey, aisleLabel, aisleTitle, cap, compareAisles, containsText, fullOf, haveText, inStockText, isBulk, isStaple, isToday, itemAisle, listRows, listTotal, locationLabel,
-  money, namesOf, needOf, plural, soldAt, stockOf, storeAisles, tagsOf, timeText, shortDate, unitWord, type AisleValue, type ListRow, type Reason,
+  money, namesOf, needOf, plural, stockOf, storeAisles, tagsOf, timeText, shortDate, unitWord, type AisleValue, type ListRow, type Reason,
 } from "../model"
 import { navigate, type Route } from "../router"
 import { usePantry } from "../state"
@@ -111,6 +111,10 @@ function NothingToBuy() {
 /** Shop at's All stores (Isaac, 31 Dec 2026): everything on the list, whatever stores it's set to. Not a store id. */
 const ALL_STORES = "*"
 
+/** Set to this store. An item with no store isn't, so here it shows only under All stores (Isaac, 31 Dec 2026); the phone
+    and Claude still count it for every store (`soldAt`). */
+const setTo = (item: ListRow["item"], storeId: string) => !!item.where?.includes(storeId)
+
 /** "Tesco", "Tesco or Lidl", then "3 stores" so the subtitle stays short. */
 const storesText = (stores: { name: string }[], join: string) => (stores.length > 2 ? `${stores.length} stores` : stores.map((s) => s.name).join(` ${join} `))
 
@@ -134,12 +138,15 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
   // Aisles belong to a store, so All stores or several go A to Z, as a store with no aisle numbers does.
   const aToZ = !store || !!store.noAisleNumbers
 
-  // Only what's for the chosen stores: items with any of them among their stores, and items with none (Isaac, 31 Dec 2026).
+  // Only what's for the chosen stores: items with any of them among their stores (Isaac, 31 Dec 2026).
   // The counts, the filters and the total follow.
   const allRows = listRows(items)
-  const rows = allRows.filter((r) => allStores || picked.some((s) => soldAt(r.item, s)))
-  const elsewhere = allRows.length - rows.length
-  const elsewhereText = elsewhere ? `${plural(elsewhere, "item")} for other stores ${elsewhere === 1 ? "isn't" : "aren't"} shown.` : ""
+  const rows = allRows.filter((r) => allStores || picked.some((s) => setTo(r.item, s.id)))
+  // What a chosen store hides, so an item with no store doesn't go missing.
+  const noStore = allStores ? 0 : allRows.filter((r) => !r.item.where?.length).length
+  const elsewhere = allRows.length - rows.length - noStore
+  const hidden = [elsewhere && `${plural(elsewhere, "item")} for other stores`, noStore && `${noStore}${elsewhere ? "" : noStore === 1 ? " item" : " items"} with no store`].filter(Boolean).join(" and ")
+  const elsewhereText = hidden ? `${hidden} ${elsewhere + noStore === 1 ? "isn't" : "aren't"} shown.` : ""
   // The counts and the total follow the Ordered choice.
   const orderedCount = rows.filter((r) => r.item.ordered).length
   const listed = ordered === "show" ? rows : rows.filter((r) => !!r.item.ordered === (ordered === "only"))
@@ -218,7 +225,7 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
         {allRows.length === 0 ? (
           <NothingToBuy />
         ) : rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Pick another store under Shop at to see what's for it.</p>
+          <p className="text-sm text-muted-foreground">Pick another store under Shop at, or All stores to see everything.</p>
         ) : (
           <Table>
             <TableHeader>
@@ -318,9 +325,9 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
         <div className="flex flex-col gap-2">
           <Eyebrow>Shop at</Eyebrow>
           {[
-            ...(db.stores.length > 1 ? [{ id: ALL_STORES, name: "All stores", count: allRows.length, order: "A to Z" }] : []),
+            { id: ALL_STORES, name: "All stores", count: allRows.length, order: "A to Z" },
             ...db.stores.map((s) => ({
-              id: s.id, name: s.name, count: allRows.filter((r) => soldAt(r.item, s)).length,
+              id: s.id, name: s.name, count: allRows.filter((r) => setTo(r.item, s.id)).length,
               order: s.noAisleNumbers ? "A to Z" : storeAisles(s, Object.values(items)).length ? "aisles known" : "no aisles yet",
             })),
           ].map((s) => {
@@ -338,7 +345,7 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
               </button>
             )
           })}
-          <span className="text-xs text-muted-foreground">{allStores ? "Shows everything on the list, A to Z. Pick one or more stores to narrow it." : store ? `Shows what's for that store and for any store, ${aToZ ? "A to Z" : "in its aisle order"}. Pick more to add them.` : "Shows what's for any of these stores and for any store, A to Z."} The phone picks its own store when you start a shop.</span>
+          <span className="text-xs text-muted-foreground">{allStores ? "Shows everything on the list, A to Z. Pick one or more stores to narrow it." : store ? `Shows only items set to that store, ${aToZ ? "A to Z" : "in its aisle order"}. Pick more to add them.` : "Shows only items set to any of these stores, A to Z."} The phone picks its own store when you start a shop.</span>
         </div>
         <div className="mt-auto flex flex-col gap-3">
           <span className="flex items-center gap-2 text-xs text-muted-foreground">

@@ -747,7 +747,7 @@ function AddPanel({ prefill, seed, onSaved, onClose }: { prefill?: string; seed?
             <div className="flex flex-col gap-2">
               <span className={label}>Stores</span>
               <StorePicker value={i.where} onChange={(where) => set({ where })} />
-              <span className={hint}>Any store puts it on every store's shopping list. Choose one or more to keep it to those. Its aisle in each store is learned when you shop.</span>
+              <span className={hint}>Any store puts it on every store's list on your phone; here it's under All stores. Choose one or more to keep it to those. Its aisle in each store is learned when you shop.</span>
             </div>
           )}
           {f.extras.includes("price") && (
@@ -1162,7 +1162,7 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
               <div className="flex flex-col gap-2">
                 <span className={label}>Stores</span>
                 <StorePicker value={i.where} onChange={(where) => set({ where })} />
-                <span className={hint}>Any store puts it on every store's shopping list. Choose one or more to keep it to those, and to set its aisle there.</span>
+                <span className={hint}>Any store puts it on every store's list on your phone; here it's under All stores. Choose one or more to keep it to those, and to set its aisle there.</span>
               </div>
               <AislePickers item={i} onChange={(storeId, a) => save(withAisle(i, storeId, a))} />
               <label className="flex flex-col gap-1.5">
