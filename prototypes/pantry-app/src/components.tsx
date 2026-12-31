@@ -340,7 +340,8 @@ export function FilterGroup<T extends string>({
 
 /**
  * A sidebar group where several options can be ticked at once; an item matching any of them shows.
- * The first row, All, is ticked when nothing else is, and ticking it clears the rest.
+ * The first row, All, is ticked when nothing else is, and ticking it clears the rest. An option marked `alone` can't
+ * be combined: ticking it clears the others, and ticking another clears it.
  */
 export function FilterChecks<T extends string>({
   label,
@@ -348,13 +349,16 @@ export function FilterChecks<T extends string>({
   value,
   onChange,
   allCount,
+  allLabel = "All",
 }: {
   label: string
-  options: FilterOption<T>[]
+  options: (FilterOption<T> & { alone?: boolean })[]
   value: T[]
   onChange: (v: T[]) => void
   allCount: number
+  allLabel?: string
 }) {
+  const tick = (o: { value: T; alone?: boolean }) => (o.alone ? [o.value] : [...value.filter((v) => !options.find((x) => x.value === v)?.alone), o.value])
   const row = (key: string, text: React.ReactNode, count: number, on: boolean, toggle: () => void) => (
     <label
       key={key}
@@ -373,10 +377,10 @@ export function FilterChecks<T extends string>({
   return (
     <div className="flex flex-col gap-1" role="group" aria-label={label}>
       <Eyebrow className="px-3 pb-1">{label}</Eyebrow>
-      {row("all", "All", allCount, value.length === 0, () => onChange([]))}
+      {row("all", allLabel, allCount, value.length === 0, () => onChange([]))}
       {options.map((o) =>
-        row(o.value, <span className="flex items-center gap-2">{o.icon}{o.label}</span>, o.count, value.includes(o.value), () =>
-          onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value]),
+        row(o.value, o.icon ? <span className="flex items-center gap-2">{o.icon}{o.label}</span> : <span title={o.label}>{o.label}</span>, o.count, value.includes(o.value), () =>
+          onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : tick(o)),
         ),
       )}
     </div>
@@ -580,28 +584,6 @@ export function Empty({ title, children, actions }: { title: string; children: R
       <div className="text-sm text-muted-foreground">{children}</div>
       {actions && <div className="flex gap-2 pt-2">{actions}</div>}
     </div>
-  )
-}
-
-/**
- * A filter as a quiet dropdown ("Any stock ⌄"), in the Sort dropdown's style, with a count beside each choice. The
- * first choice is the one that filters nothing; any other shows in bold with a solid underline.
- */
-export function FilterSelect<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: { value: T; label: string; count: number }[] }) {
-  const on = value !== options[0].value
-  return (
-    <Select value={value} onValueChange={(v) => onChange(v as T)}>
-      <SelectTrigger aria-label={label} className={cn("h-9 gap-2", on ? "border-b-primary font-semibold" : "text-muted-foreground hover:text-foreground")}>
-        <SelectValue>{options.find((o) => o.value === value)?.label}</SelectValue>
-      </SelectTrigger>
-      <SelectContent position="popper" align="end" className="min-w-52">
-        {options.map((o) => (
-          <SelectItem key={o.value} value={o.value} className="[&>span:last-child]:w-full">
-            <span className="flex w-full justify-between gap-6">{o.label}<span className="text-muted-foreground tabular-nums">{o.count}</span></span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   )
 }
 
