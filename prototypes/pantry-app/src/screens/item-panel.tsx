@@ -19,7 +19,8 @@ import {
 } from "../model"
 import { navigate } from "../router"
 import { usePantry } from "../state"
-import { Eyebrow, Field } from "../components"
+import { Eyebrow, Field, PriceInput } from "../components"
+import { tidyPrice, typePrice } from "../../../shared/src/price-entry"
 
 /** "bag" → "bags", "loaf" → "loaves", "box" → "boxes". */
 export function pluralise(word: string) {
@@ -750,7 +751,7 @@ function AddPanel({ prefill, seed, onSaved, onClose }: { prefill?: string; seed?
               <span className={label}>Price each</span>
               <span className="flex items-center gap-1 border-b border-input focus-within:border-primary">
                 <span aria-hidden className="text-base text-muted-foreground">£</span>
-                <input className={cn(lineInput, "border-0")} inputMode="decimal" placeholder="0.00" value={f.price} onChange={(e) => setF((s) => ({ ...s, price: e.target.value }))} autoFocus />
+                <PriceInput className={cn(lineInput, "border-0")} placeholder="0.00" value={f.price} onValueChange={(price) => setF((s) => ({ ...s, price }))} autoFocus />
               </span>
               <span className={hint}>Leave it blank and Claude will estimate it. Estimates are marked.</span>
             </label>
@@ -1171,8 +1172,9 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
                   <span className="flex items-center gap-1 border-b border-input focus-within:border-primary">
                     <span aria-hidden className="text-base text-muted-foreground">£</span>
                     <BlurInput
+                      price
                       className={cn(lineInput, "border-0")}
-                      inputMode="decimal"
+                      inputMode="numeric"
                       value={penceText(i.price)}
                       onCommit={(v) => {
                         const price = parsePence(v)
@@ -1256,7 +1258,7 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
 }
 
 /** A text field that saves when you leave it (or press Enter), so typing doesn't save every letter. */
-function BlurInput({ value, onCommit, multiline, ...props }: Omit<React.ComponentProps<"input">, "value" | "onChange"> & { value: string; onCommit: (v: string) => void; multiline?: boolean }) {
+function BlurInput({ value, onCommit, multiline, price, ...props }: Omit<React.ComponentProps<"input">, "value" | "onChange"> & { value: string; onCommit: (v: string) => void; multiline?: boolean; price?: boolean }) {
   const [text, setText] = React.useState(value)
   const [last, setLast] = React.useState(value)
   if (value !== last) {
@@ -1265,12 +1267,15 @@ function BlurInput({ value, onCommit, multiline, ...props }: Omit<React.Componen
   }
   const common = {
     value: text,
-    onBlur: () => onCommit(text),
+    onBlur: () => {
+      if (price) setText(tidyPrice(text))
+      onCommit(text)
+    },
     className: props.className,
     placeholder: props.placeholder,
   }
   if (multiline) return <textarea rows={3} {...common} onChange={(e) => setText(e.target.value)} />
-  return <input {...props} {...common} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onCommit(text)} />
+  return <input {...props} {...common} onChange={(e) => setText(price ? typePrice(text, e.target.value) : e.target.value)} onKeyDown={(e) => e.key === "Enter" && onCommit(text)} />
 }
 
 // ---------- PAN-17 merge ----------

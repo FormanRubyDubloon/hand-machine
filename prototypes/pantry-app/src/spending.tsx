@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Eyebrow, EstimateMark, Stepper } from "./components"
+import { Eyebrow, EstimateMark, PriceInput, Stepper } from "./components"
 import { useFactRows } from "./insights"
 import { correction, editOf, editTotal, firstSpendMonth, periodStart, spending, type FactRow, type SpendLine, type SpendTrip } from "./insights-model"
 import { isToday, money, parsePence, penceText, plural, shortDate, timeText, todayIso, type Corrected, type Item } from "./model"
@@ -106,7 +106,7 @@ function EditLine({ line, storeId, rows, onClose }: { line: SpendLine; storeId: 
             <span className={fieldLabel}>{one ? `Price per ${one}` : "Price each"}</span>
             <span className="flex items-center gap-1 border-b border-input focus-within:border-primary">
               <span aria-hidden="true" className="text-sm text-muted-foreground">£</span>
-              <input className={cn(fieldInput, "border-0")} inputMode="decimal" placeholder="No price" value={price} aria-invalid={badPrice} onChange={(e) => setPrice(e.target.value)} />
+              <PriceInput className={cn(fieldInput, "border-0")} placeholder="No price" value={price} aria-invalid={badPrice} onValueChange={setPrice} />
             </span>
             {badPrice && <span role="alert" className="text-xs text-destructive">Use a price like 2.50</span>}
           </label>
