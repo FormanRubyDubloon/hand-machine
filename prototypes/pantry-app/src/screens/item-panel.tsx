@@ -109,7 +109,7 @@ function TagPicker({ value, onChange }: { value: string[]; onChange: (tags: stri
 }
 
 /**
- * The stores an item is bought at (31 Dec 2026; one store before): any number, as chips like the tags. Any store is
+ * The stores an item is bought at (31 Dec 2026; one store before): any number, as chips like the tags. No store is
  * none chosen, and choosing it clears the others. Kept in the stores' own order.
  */
 function StorePicker({ value, onChange }: { value: string[]; onChange: (stores: string[]) => void }) {
@@ -131,7 +131,7 @@ function StorePicker({ value, onChange }: { value: string[]; onChange: (stores: 
   )
   return (
     <div role="group" aria-label="Stores" className="flex flex-wrap gap-1.5">
-      {chip("any", "Any store", value.length === 0, () => onChange([]))}
+      {chip("any", "No store", value.length === 0, () => onChange([]))}
       {db.stores.map((s) => {
         const on = value.includes(s.id)
         return chip(s.id, s.name, on, () => onChange(db.stores.filter((x) => (x.id === s.id ? !on : value.includes(x.id))).map((x) => x.id)))
@@ -165,7 +165,7 @@ export function AisleSelect({ item, store, choose, className, onChange, ...props
 }
 
 /**
- * The item's aisle in each of its chosen stores that has aisle numbers (Batch 4b). Any store shows none (Isaac, 31 Dec
+ * The item's aisle in each of its chosen stores that has aisle numbers (Batch 4b). No store shows none (Isaac, 31 Dec
  * 2026); aisles already known are kept, only not shown. The phone learns
  * these at tick-offs; this is for fixing.
  */
@@ -747,7 +747,7 @@ function AddPanel({ prefill, seed, onSaved, onClose }: { prefill?: string; seed?
             <div className="flex flex-col gap-2">
               <span className={label}>Stores</span>
               <StorePicker value={i.where} onChange={(where) => set({ where })} />
-              <span className={hint}>Any store puts it on every store's list on your phone; here it's under All stores and No store. Choose one or more to keep it to those. Its aisle in each store is learned when you shop.</span>
+              <span className={hint}>With no store, it's on every store's list on your phone, and under All stores and No store on the list here. Choose one or more to keep it to those. Its aisle in each store is learned when you shop.</span>
             </div>
           )}
           {f.extras.includes("price") && (
@@ -1158,11 +1158,11 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
               </div>
             </Fold>
 
-            <Fold title="Store, price, brand" open={group === "store"} onToggle={() => toggle("store")} summary={[storeNames || "Any store", priceSummary, i.brand || "Any brand"].join(" · ")}>
+            <Fold title="Store, price, brand" open={group === "store"} onToggle={() => toggle("store")} summary={[storeNames || "No store", priceSummary, i.brand || "Any brand"].join(" · ")}>
               <div className="flex flex-col gap-2">
                 <span className={label}>Stores</span>
                 <StorePicker value={i.where} onChange={(where) => set({ where })} />
-                <span className={hint}>Any store puts it on every store's list on your phone; here it's under All stores and No store. Choose one or more to keep it to those, and to set its aisle there.</span>
+                <span className={hint}>With no store, it's on every store's list on your phone, and under All stores and No store on the list here. Choose one or more to keep it to those, and to set its aisle there.</span>
               </div>
               <AislePickers item={i} onChange={(storeId, a) => save(withAisle(i, storeId, a))} />
               <label className="flex flex-col gap-1.5">
