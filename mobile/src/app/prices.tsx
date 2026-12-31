@@ -1,5 +1,5 @@
 // What did they cost? (31 Dec 2026): after Got all, the things ticked off that have no price, with a price each to fill
-// in. Fill in any of them; Skip leaves them all. One thing on its own uses the aisle sheet instead (src/app/aisle.tsx).
+// in. Fill in any of them; Not now leaves them all. One thing on its own uses the aisle sheet instead (src/app/aisle.tsx).
 import { router, useLocalSearchParams } from "expo-router"
 import * as React from "react"
 import { ScrollView, Text, View } from "react-native"
@@ -68,7 +68,7 @@ export default function Prices() {
         <Button kind="secondary" label="Undo" accessibilityLabel={`Undo ticking off ${name.toLowerCase()}`} onPress={undoTicks} style={{ flex: 1 }} />
         {given || wrong
           ? <Button kind="primary" label="Save" disabled={wrong} onPress={save} style={{ flex: 1 }} />
-          : <Button kind="secondary" label="Skip" onPress={() => router.back()} style={{ flex: 1 }} />}
+          : <Button kind="secondary" label="Not now" onPress={() => router.back()} style={{ flex: 1 }} />}
       </View>
     </AboveKeyboard>
   )

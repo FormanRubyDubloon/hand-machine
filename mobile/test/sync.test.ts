@@ -77,6 +77,21 @@ describe("sync", () => {
     expect(applySync({ ...s, factFixes: [undone] }, s, outcome).factFixes).toEqual([undone])
   })
 
+  // 31 Dec 2026: butter ticked and taken back stayed in Spending. The row is sent twice under one id, and Supabase
+  // keeps a column the second one leaves out.
+  it("clears the spend of a tick taken back while the sync ran", async () => {
+    db.items = { eggs: egg() }
+    const entry = { id: "h1", at: new Date().toISOString(), who: "phone" as const, key: "shop:eggs" }
+    const got = { ...entry, title: "Got eggs", facts: [{ kind: "bought" as const, itemId: "eggs", qty: 1, pence: 50 }] }
+    const s = phone({ items: { eggs: egg({ inStock: 5 }) }, outbox: [got] })
+    const outcome = await runSync(s)
+    const back = { ...s, items: { eggs: egg() }, outbox: [{ ...entry, title: "Took eggs off what you got", facts: undefined }] }
+    const after = applySync(back, s, outcome)
+    await runSync(after)
+    const row = (db.history as Record<string, unknown>[]).reduce((a, r) => ({ ...a, ...r }), {})
+    expect(row).toMatchObject({ id: "h1", title: "Took eggs off what you got", facts: null })
+  })
+
   it("a clash waits: the phone keeps its value, nothing is sent, and the next sync still asks", async () => {
     db.items = { eggs: egg({ inStock: 2 }) }
     const s = phone({ items: { eggs: egg({ inStock: 5 }) }, synced: { items: { eggs: egg() }, categories: [], stores: [], recipes: [] } })

@@ -363,7 +363,9 @@ const toHistory = (r: HistoryRow): HistoryEntry => ({
 const toHistoryRow = (h: HistoryEntry): HistoryRow => ({
   id: h.id, at: h.at, who: h.who, title: h.title, detail: h.detail ?? null, item_ids: h.itemIds ?? [],
   recipe_id: h.recipeId ?? null, undo: h.undo ?? null, undone: !!h.undone, redo: h.redo ?? null, key: h.key ?? null,
-  ...(h.facts?.length ? { facts: h.facts } : {}),
+  // Null when there are none, never left out: a run of taps that nets out is sent again under the same id, and a missing
+  // column keeps its old value, so a tick taken back would stay in Spending (31 Dec 2026).
+  facts: h.facts?.length ? h.facts : null,
 })
 
 /** The History entries that differ from the last sync. `base` maps entry id to its fingerprint then. */
