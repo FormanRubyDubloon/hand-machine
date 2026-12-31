@@ -184,6 +184,15 @@ describe("spending, for History's Spending tab", () => {
       expect(lineIn([tick, fix([tick], "c", { storeId: "tesco" })])).toMatchObject({ storeId: "tesco", l: { qty: 2, pence: 300, estimate: true } })
     })
 
+    it("changes the unit without changing what was paid, and keeps it through later edits", () => {
+      const c1 = fix([tick], "c1", { unit: ["box", "boxes"] })
+      expect(lineIn([tick, c1]).l).toMatchObject({ unit: ["box", "boxes"], qty: 2, pence: 300, estimate: true })
+      expect(lineIn([tick, c1, fix([tick, c1], "c2", { qty: 1 }, "eggs", on(21))]).l).toMatchObject({ unit: ["box", "boxes"], qty: 1, pence: 150 })
+      // Eggs by the box and eggs on their own stay apart, even on one trip.
+      const loose = buy("4", on(3, 11), "eggs", 1, 40, { storeId: "sains" })
+      expect(spending([tick, c1, loose], items, dec).days[0].trips[0].lines).toHaveLength(2)
+    })
+
     it("joins that day's trip to the store when the date moves, or keeps its time", () => {
       const joined = spending([tick, other, fix([tick, other], "c", { storeId: "tesco", day: "2026-12-05" })], items, dec)
       expect(joined.days).toHaveLength(1)

@@ -60,9 +60,10 @@ export type Fact =
  * A purchase put right by hand in History's Spending tab (31 Dec 2026). It stands in for what the entries in `of`
  * say was bought of the item, including earlier corrections of it, so nothing already written is changed and undoing
  * it brings back what was there. `on` is when it was bought; a null store is one that isn't known. `factsIn` in
- * insights-model.ts turns it into a bought fact.
+ * insights-model.ts turns it into a bought fact. `unit` is what this purchase was counted in, when that was put right
+ * too: null for the thing itself, unset for the item's own unit.
  */
-export type Corrected = { kind: "corrected"; itemId: string; of: string[]; on: string; qty: number; pence?: number; estimate?: boolean; storeId: string | null; shopId?: string }
+export type Corrected = { kind: "corrected"; itemId: string; of: string[]; on: string; qty: number; pence?: number; estimate?: boolean; storeId: string | null; shopId?: string; unit?: [string, string] | null }
 
 /**
  * How a change counts, for the actions that do. The facts come from each item's stock before and after, so a run

@@ -28,7 +28,7 @@ export function previousStart(p: Period, now = new Date()): Date {
 
 type Dated<F> = F & { at: string }
 /** `entries`: the History entries it comes from. A null store was set to not known by hand. */
-type Bought = Dated<Omit<Extract<Fact, { kind: "bought" }>, "storeId"> & { storeId?: string | null; entries: string[] }>
+type Bought = Dated<Omit<Extract<Fact, { kind: "bought" }>, "storeId"> & { storeId?: string | null; unit?: Corrected["unit"]; entries: string[] }>
 type Threw = Dated<Extract<Fact, { kind: "threw" }>>
 
 export type Insights = {
@@ -206,6 +206,8 @@ export type SpendLine = {
   /** The History entries it comes from, and the phone's shop, for a correction. */
   entries: string[]
   shopId?: string
+  /** What it was counted in, if put right by hand (null for the thing itself); otherwise it's the item's unit. */
+  unit?: Corrected["unit"]
   qty: number
   pence: number
   /** The price of one, when every one cost the same. */
@@ -255,8 +257,8 @@ export function spending(rows: FactRow[], items: Items, month: Date): Spending {
       let trip = trips.filter((t) => t.storeId === storeId && time - t.last <= TRIP_GAP_MS).at(-1)
       if (!trip) trips.push((trip = { storeId, at: f.at, last: time, lines: [] }))
       trip.last = time
-      line = trip.lines.find((l) => l.itemId === f.itemId)
-      if (!line) trip.lines.push((line = { itemId: f.itemId, at: f.at, entries: [], shopId: f.shopId, day, qty: 0, pence: 0, estimate: false, unpriced: 0, shops: new Set(), rates: [] }))
+      line = trip.lines.find((l) => l.itemId === f.itemId && l.unit?.[0] === f.unit?.[0] && (l.unit === null) === (f.unit === null))
+      if (!line) trip.lines.push((line = { itemId: f.itemId, at: f.at, entries: [], shopId: f.shopId, ...(f.unit !== undefined ? { unit: f.unit } : {}), day, qty: 0, pence: 0, estimate: false, unpriced: 0, shops: new Set(), rates: [] }))
     }
     line.qty += f.qty
     line.entries.push(...f.entries)
@@ -288,8 +290,8 @@ export function spending(rows: FactRow[], items: Items, month: Date): Spending {
   return { pence, estimated, unpriced, days: [...days].map(([day, ts]) => ({ day, trips: ts })) }
 }
 
-/** What you can put right about a purchase. `day` is YYYY-MM-DD, local; `each` is the price of one, or none. */
-export type PurchaseEdit = { storeId: string | null; day: string; qty: number; each?: number }
+/** What you can put right about a purchase. `day` is YYYY-MM-DD, local; `each` is the price of one, or none. `unit` is as in Corrected. */
+export type PurchaseEdit = { storeId: string | null; day: string; qty: number; each?: number; unit?: Corrected["unit"] }
 
 const two = (n: number) => String(n).padStart(2, "0")
 /** A time's local day, for a date field. */
@@ -301,7 +303,7 @@ export const dayOf = (at: string) => {
 /** A purchase as the form shows it. Ones bought at different prices show the average. */
 export function editOf(line: SpendLine, storeId: string | null): PurchaseEdit {
   const priced = line.qty - line.unpriced
-  return { storeId, day: dayOf(line.at), qty: line.qty, each: line.each ?? (line.pence && priced > 0 ? Math.round(line.pence / priced) : undefined) }
+  return { storeId, day: dayOf(line.at), qty: line.qty, each: line.each ?? (line.pence && priced > 0 ? Math.round(line.pence / priced) : undefined), unit: line.unit }
 }
 
 /** The line's total for an edit: as it was when neither the price nor the number changed, so rounding can't move it. */
@@ -332,5 +334,6 @@ export function correction(line: SpendLine, edit: PurchaseEdit, rows: FactRow[],
     ...(pence !== undefined ? { pence } : {}),
     ...(pence !== undefined && line.estimate && edit.each === was.each ? { estimate: true } : {}),
     ...(line.shopId ? { shopId: line.shopId } : {}),
+    ...(edit.unit !== undefined ? { unit: edit.unit } : {}),
   }
 }
