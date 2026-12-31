@@ -6,6 +6,7 @@
 import type { Category, HistoryEntry, Item, Items, ListEntry, Recipe, Store } from "../../../prototypes/pantry-app/src/model"
 import type { GroupBy, ListFilter } from "../logic/list"
 import type { PantryView } from "../logic/pantry"
+import type { Place, Spot } from "../logic/places"
 import type { Timer } from "../logic/timers"
 import type { ColourTheme } from "../../../prototypes/shared/src/colour-theme"
 import type { RecipeFilter } from "../logic/recipes"
@@ -68,6 +69,14 @@ export type PhoneState = {
    * store (src/logic/shop-at.ts). Kept on this phone, not synced. It replaced `storeId`, the one store you were in.
    */
   shopAt: string[]
+  /** "Suggest the store I'm in" turned on (31 Dec 2026). Kept on this phone, not synced. */
+  suggestStore?: boolean
+  /**
+   * Where each store is, by store id, learned from where things were ticked off, and spots you've said aren't it
+   * (src/logic/places.ts). Kept on this phone, never synced.
+   */
+  places?: Record<string, Place[]>
+  notPlaces?: Record<string, Spot[]>
   /** Which heading the list is showing: an index into its aisles (or tags), or "all" for everything A to Z. */
   aisle: number | "all"
   /** Shopping by aisle (the default) or by tag (Batch 4). Kept on this phone, not synced. */

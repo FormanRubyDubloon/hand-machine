@@ -11,6 +11,7 @@ import { Animated, PanResponder, Platform, RefreshControl, ScrollView, Text, Vie
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { PhoneState } from "../../../data/state"
 import { TOAST_UNDO_MS, useStore } from "../../../data/store"
+import { useWhere } from "../../../data/where"
 import { chooseStores, restoreAll, restoreTicks, skipRows, tickAll, tickOne, tickRows, untick, clearShop } from "../../../logic/actions"
 import { homeSummary } from "../../../logic/home"
 import { asksForAisle, elsewhereText, filtersOn, leftAfter, leftOf, refreshShop, rowsOf, shopGroups, shownRows, storeRows, sortRows, tickedText, whereNext, type Row } from "../../../logic/list"
@@ -20,12 +21,14 @@ import { TagMark } from "../../../ui/tags"
 import { plural } from "../../../logic/phrases"
 import { onlyNoStore, shopAtText } from "../../../logic/shop-at"
 import { font, radius, space, useColours, useReduceMotion } from "../../../ui/theme"
+import { WhereCard } from "../../../ui/where-card"
 
 /** Bought more than one: how long after the last tap the aisle question waits. */
 const ASK_AFTER_MS = 1500
 
 export default function ListScreen() {
   const { state, change, local, say, status, online, pulling, pullToSync } = useStore()
+  const where = useWhere()
   const c = useColours()
   const { focus } = c
   const insets = useSafeAreaInsets()
@@ -81,6 +84,7 @@ export default function ListScreen() {
   // `restore` puts it back: one item's ticks, or everything a Got all ticked.
   const lastTick = React.useRef<{ ids: string[]; name: string; restore: (s: PhoneState) => PhoneState } | null>(null)
   const ticked = (r: Row, got: number) => {
+    where.ticked()
     const last = run.current
     const before = last && last.id === r.id && Date.now() - last.at < TOAST_UNDO_MS ? last.before : r.got
     run.current = { id: r.id, before, at: Date.now() }
@@ -237,6 +241,7 @@ export default function ListScreen() {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: space.screen, paddingTop: 10, paddingBottom: 12, gap: 6 }}>
+        <WhereCard />
         <Press fade onPress={() => router.push("/stores")} accessibilityLabel={`Shop at: ${shopAt}. Change stores`} style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", minHeight: 36, maxWidth: "90%" }}>
           <Text numberOfLines={2} style={{ fontFamily: font.medium, fontSize: 15, color: c.muted }}>{shopAt}</Text>
           <ChevronDown size={16} color={c.muted} />

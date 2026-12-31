@@ -11,6 +11,7 @@ import { rowsOf } from "../logic/list"
 import { NO_STORE, oneStore, showsAt, toggleShopAt } from "../logic/shop-at"
 import { Button, Caption, Field, Press } from "../ui/kit"
 import { SheetHeader } from "../ui/sheet"
+import { SuggestStoreToggle } from "../ui/where-card"
 import { font, radius, useColours } from "../ui/theme"
 
 export default function Stores() {
@@ -60,6 +61,7 @@ export default function Stores() {
         {one && !one.noAisleNumbers && (
           <Button kind="secondary" label={`Edit aisles at ${one.name}`} onPress={() => { router.back(); router.push({ pathname: "/settings/store/[id]", params: { id: one.id } }) }} />
         )}
+        <SuggestStoreToggle />
         <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
           <Field style={{ flex: 1 }} value={name} onChangeText={setName} placeholder="Add a store" accessibilityLabel="New store name" />
           <Button

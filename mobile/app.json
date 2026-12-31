@@ -51,7 +51,17 @@
           ]
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Collca uses your location to learn where your stores are and suggest the one you're in. It stays on this phone.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

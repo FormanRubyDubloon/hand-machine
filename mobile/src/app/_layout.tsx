@@ -8,6 +8,7 @@ import * as React from "react"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 import { StoreProvider, useStore } from "../data/store"
+import { WhereProvider } from "../data/where"
 import { ConflictDialog } from "../ui/conflict"
 import { TimerAlarm } from "../ui/timer-alarm"
 import { ToastView } from "../ui/toast"
@@ -21,7 +22,9 @@ export default function Root() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <StoreProvider>
-          <App />
+          <WhereProvider>
+            <App />
+          </WhereProvider>
         </StoreProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

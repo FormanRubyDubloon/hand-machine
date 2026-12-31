@@ -13,6 +13,7 @@ import { shopAtText } from "../../logic/shop-at"
 import { Button, Caption, Field, Label, Press, Segmented, Toggle } from "../../ui/kit"
 import { useLeaveSettings } from "../../ui/leave-settings"
 import { SheetHeader } from "../../ui/sheet"
+import { SuggestStoreToggle } from "../../ui/where-card"
 import { THEMES, font, radius, useColourTheme, useColours } from "../../ui/theme"
 import { COLOUR_THEMES, type ColourTheme } from "../../../../prototypes/shared/src/colour-theme"
 
@@ -122,6 +123,7 @@ export default function Settings() {
             value={!state.noAislePrompt}
             onChange={(on) => local((s) => ({ ...s, noAislePrompt: on ? undefined : true }))}
           />
+          <SuggestStoreToggle />
         </View>
 
         <View style={{ gap: 8 }}>
