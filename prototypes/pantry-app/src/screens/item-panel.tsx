@@ -145,37 +145,44 @@ const aisleValue = (a: AisleValue | null) => (a === null ? "" : typeof a === "nu
 const fromAisleValue = (v: string): AisleValue | null => (v.startsWith("n:") ? Number(v.slice(2)) : v.startsWith("p:") ? v.slice(2) : null)
 
 /**
+ * One item's aisle in one store: numbers up to the store's number of aisles (or further, if the item is already
+ * there), then its places. `choose` replaces No aisle with a prompt, for To review, where picking one is the answer.
+ */
+export function AisleSelect({ item, store, choose, className, onChange, ...props }: Omit<React.ComponentProps<"select">, "value" | "onChange"> & {
+  item: Item; store: Store; choose?: string; onChange: (a: AisleValue | null) => void
+}) {
+  const { items } = usePantry()
+  const current = itemAisle(item, store)
+  const top = Math.max(aisleTiles(store, Object.values(items)), typeof current === "number" ? current : 0)
+  const places = [...(store.places ?? []), ...(typeof current === "string" && !(store.places ?? []).some((p) => p.toLowerCase() === current.toLowerCase()) ? [current] : [])]
+  return (
+    <select aria-label={`Aisle at ${store.name}`} className={cn(lineInput, "h-9", current === null && "text-muted-foreground", className)} value={aisleValue(current)} onChange={(e) => onChange(fromAisleValue(e.target.value))} {...props}>
+      <option value="" disabled={!!choose}>{choose ?? "No aisle"}</option>
+      {Array.from({ length: top }, (_, k) => k + 1).map((n) => <option key={n} value={`n:${n}`}>{aisleTitle(n)}</option>)}
+      {places.map((p) => <option key={p} value={`p:${p}`}>{p}</option>)}
+    </select>
+  )
+}
+
+/**
  * The item's aisle in each of its chosen stores that has aisle numbers (Batch 4b). Any store shows none (Isaac, 31 Dec
- * 2026); aisles already known are kept, only not shown. The choices are numbers up to the store's number of aisles (or
- * further, if the item is already there), then its places. The phone learns these at tick-offs; this is for fixing.
+ * 2026); aisles already known are kept, only not shown. The phone learns
+ * these at tick-offs; this is for fixing.
  */
 function AislePickers({ item, onChange }: { item: Item; onChange: (storeId: string, a: AisleValue | null) => void }) {
-  const { db, items } = usePantry()
+  const { db } = usePantry()
   const numbered = db.stores.filter((s) => item.where.includes(s.id) && !s.noAisleNumbers)
   if (!numbered.length) return null
-  const options = (s: Store) => {
-    const current = itemAisle(item, s)
-    const top = Math.max(aisleTiles(s, Object.values(items)), typeof current === "number" ? current : 0)
-    const places = [...(s.places ?? []), ...(typeof current === "string" && !(s.places ?? []).some((p) => p.toLowerCase() === current.toLowerCase()) ? [current] : [])]
-    return { current, numbers: Array.from({ length: top }, (_, k) => k + 1), places }
-  }
   return (
     <div className="flex flex-col gap-2">
       <span className={label}>Aisle</span>
       <div className="grid grid-cols-[1fr_140px] items-center gap-x-4 gap-y-1">
-        {numbered.map((s) => {
-          const o = options(s)
-          return (
-            <React.Fragment key={s.id}>
-              <span className="truncate text-sm">{s.name}</span>
-              <select aria-label={`Aisle at ${s.name}`} className={cn(lineInput, "h-9", o.current === null && "text-muted-foreground")} value={aisleValue(o.current)} onChange={(e) => onChange(s.id, fromAisleValue(e.target.value))}>
-                <option value="">No aisle</option>
-                {o.numbers.map((n) => <option key={n} value={`n:${n}`}>{aisleTitle(n)}</option>)}
-                {o.places.map((p) => <option key={p} value={`p:${p}`}>{p}</option>)}
-              </select>
-            </React.Fragment>
-          )
-        })}
+        {numbered.map((s) => (
+          <React.Fragment key={s.id}>
+            <span className="truncate text-sm">{s.name}</span>
+            <AisleSelect item={item} store={s} onChange={(a) => onChange(s.id, a)} />
+          </React.Fragment>
+        ))}
       </div>
       <span className={hint}>Each store has its own aisles. The phone asks for them as you shop; set more aisles or places in Settings, Stores.</span>
     </div>
