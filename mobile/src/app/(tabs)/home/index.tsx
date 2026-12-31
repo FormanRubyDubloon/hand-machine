@@ -17,6 +17,7 @@ import { recipeRows } from "../../../logic/recipes"
 import { TonightPotArt } from "../../../ui/art"
 import { Button, Caption, Display, Label, Press } from "../../../ui/kit"
 import { font, radius, space, useColours } from "../../../ui/theme"
+import { WhereCard } from "../../../ui/where-card"
 
 /** 12, semibold, uppercase, +0.12em: the date line and the section labels. */
 const small = { fontSize: 12, letterSpacing: 12 * 0.12 }
@@ -60,6 +61,8 @@ export default function Home() {
           {/* No name: the account only has an email (Isaac's choice, 26 Nov 2026: the greeting alone). */}
           <Display size={32} style={{ letterSpacing: 32 * 0.04 }}>{greeting(now)}</Display>
         </View>
+
+        <WhereCard toList />
 
         <Tonight />
 

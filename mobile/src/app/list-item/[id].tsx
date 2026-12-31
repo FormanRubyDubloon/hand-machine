@@ -8,6 +8,7 @@ import { Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { aisleTitle, itemAisle, tagsOf } from "../../../../prototypes/pantry-app/src/model"
 import { useStore } from "../../data/store"
+import { useWhere } from "../../data/where"
 import { removeFromList, removeQuestion, restoreTicks, setToGet, skip, tickAll, untick } from "../../logic/actions"
 import { asksForAisle, gotPopupText, rowsOf } from "../../logic/list"
 import { oneStore } from "../../logic/shop-at"
@@ -18,6 +19,7 @@ export default function ListItemSheet() {
   const { focus } = useColours()
   const { id } = useLocalSearchParams<{ id: string }>()
   const { state, change, local, say } = useStore()
+  const place = useWhere()
   const insets = useSafeAreaInsets()
   const row = rowsOf(state).find((r) => r.id === id)
   const item = state.items[id]
@@ -62,6 +64,7 @@ export default function ListItemSheet() {
       return
     }
     const before = row.got
+    place.ticked()
     change((s) => tickAll(s, id), { title: `Got ${item.name.toLowerCase()} on the phone`, key: `shop:${id}` })
     // No aisle here yet: ask, as ticking it on the list does (Isaac's change, 24 Nov 2026). The aisle sheet takes this
     // one's place and has its own Undo for the tick-off, so there's no toast.

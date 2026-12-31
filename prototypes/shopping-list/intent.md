@@ -134,6 +134,7 @@ Each recipe records:
 - Tags are labels for finding and filtering things. They don't decide the aisle or the order of the shopping list.
 - Removing a tag takes it off every item that has it. The app tells me how many first, and it can be undone from History.
 - Tags reach the mobile app when it syncs, like stores, and the shopping list's Tags menu uses them.
+- The phone can suggest the store I'm in when I open it. It learns where each store is from where I tick things off, and asks before changing the list. I turn this on myself. It uses my location only while the app is open, and where my stores are stays on the phone (added 31 December 2026).
 - In a shop I can add or edit a store, add a tag, and set an item's aisle, on the phone. These changes go to the pantry by themselves, so the admin app and Claude see them. If the same store was changed in both places, the phone's version wins.
 
 **Undo**

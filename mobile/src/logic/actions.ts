@@ -6,6 +6,7 @@ import {
 } from "../../../prototypes/pantry-app/src/model"
 import type { PhoneState, Shop } from "../data/state"
 import { bought, refreshShop, unbought } from "./list"
+import { forgetPlaces } from "./places"
 import { keepShopAt, oneStore, pickedStores } from "./shop-at"
 
 const now = () => new Date().toISOString()
@@ -451,5 +452,5 @@ export function removeStore(s: PhoneState, storeId: string): PhoneState {
   for (const i of Object.values(s.items)) {
     if (i.where.includes(storeId) || i.aisleAt?.[storeId] !== undefined) items[i.id] = { ...withAisle(i, storeId, null), where: i.where.filter((x) => x !== storeId), editedAt: now() }
   }
-  return { ...s, items, stores, shopAt: keepShopAt(s.shopAt, stores), aisle: s.shopAt.includes(storeId) ? 0 : s.aisle }
+  return { ...forgetPlaces(s, storeId), items, stores, shopAt: keepShopAt(s.shopAt, stores), aisle: s.shopAt.includes(storeId) ? 0 : s.aisle }
 }

@@ -6,7 +6,9 @@ import { ScrollView, Text, View } from "react-native"
 import { ChevronRight, X } from "lucide-react-native"
 import { aisleLabel, aisleTitle, DEFAULT_AISLES, storeAisles } from "../../../../../prototypes/pantry-app/src/model"
 import { useStore } from "../../../data/store"
+import { useWhere } from "../../../data/where"
 import { addPlace, chooseStores, removePlace, removeStore, renameStore, setAisleCount } from "../../../logic/actions"
+import { forgetPlaces } from "../../../logic/places"
 import { oneStore } from "../../../logic/shop-at"
 import { plural } from "../../../logic/phrases"
 import { Body, Button, Caption, Chip, Field, InfoBox, Label, Press, Stepper } from "../../../ui/kit"
@@ -18,6 +20,7 @@ export default function StorePage() {
   const { focus } = useColours()
   const { id } = useLocalSearchParams<{ id: string }>()
   const { state, change, local, say } = useStore()
+  const where = useWhere()
   const c = useColours()
   const store = state.stores.find((s) => s.id === id)
   const [name, setName] = React.useState(store?.name ?? "")
@@ -29,6 +32,7 @@ export default function StorePage() {
   function saveName() {
     if (store && name.trim() && name.trim() !== store.name) change((s) => renameStore(s, store.id, name), { title: `Renamed a store to ${name.trim()}` })
   }
+  const known = state.places?.[store.id]?.length ?? 0
   const current = oneStore(state)?.id === store.id
   const aisles = storeAisles(store, Object.values(state.items).filter((i) => !i.oneOff))
 
@@ -38,6 +42,18 @@ export default function StorePage() {
       <ScrollView contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         <Field label="Name" value={name} onChangeText={setName} onBlur={saveName} />
         {current ? <Caption style={{ fontSize: 15 }}>You're shopping here now.</Caption> : <Button kind="secondary" label="Shop here now" onPress={() => { local((s) => chooseStores(s, [store.id])); say(`Shopping at ${store.name}.`) }} />}
+
+        {/* Where it is (31 Dec 2026): for a store it hasn't learned, or has learned wrongly. */}
+        {(state.suggestStore || known > 0) && (
+          <View style={{ gap: 8 }}>
+            <Label>Where it is</Label>
+            <Caption>{known ? `Collca knows ${plural(known, "place")} for this store. Only this phone has ${known === 1 ? "it" : "them"}.` : "Not known yet. It's learned when you tick things off here with only this store picked."}</Caption>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              {state.suggestStore && <Button kind="secondary" height={48} label="I'm here now" style={{ flex: 1 }} onPress={() => void where.rememberHere(store.id).then((ok) => say(ok ? `Remembered where ${store.name} is.` : "Couldn't tell closely enough where you are. Check Location for Collca in your iPhone's Settings, or try outside."))} />}
+              {known > 0 && <Button kind="secondary" height={48} label="Forget" accessibilityLabel={`Forget where ${store.name} is`} style={{ flex: 1 }} onPress={() => { const { places, notPlaces } = state; local((s) => forgetPlaces(s, store.id)); say(`Forgot where ${store.name} is.`, () => local((s) => ({ ...s, places, notPlaces }))) }} />}
+            </View>
+          </View>
+        )}
 
         {store.noAisleNumbers ? (
           <View style={{ gap: 4 }}>
