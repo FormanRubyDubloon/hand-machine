@@ -116,16 +116,16 @@ const ALL_STORES = "*"
 const storesText = (stores: { name: string }[], join: string) => (stores.length > 2 ? `${stores.length} stores` : stores.map((s) => s.name).join(` ${join} `))
 
 export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> }) {
-  const { items, db, actions, phoneSyncedAt, store: defaultStore } = usePantry()
+  const { items, db, actions, phoneSyncedAt } = usePantry()
   const [group, setGroup] = React.useState<Group>("all")
   const [stock, setStock] = React.useState<"all" | "low" | "out">("all")
   // A switch of its own, on by default, as on the phone; it was a Stock choice (Isaac, 31 Dec 2026).
   const [showOrdered, setShowOrdered] = React.useState(true)
   // Ordered comes first: it's on its way, so it isn't counted as Low or Out (the things still to buy in a shop).
   const statusOf = (r: ListRow) => (r.item.ordered ? "ordered" : stockOf(r.item))
-  // Any number of stores (Isaac, 31 Dec 2026). None is All stores; null is not chosen yet, so the default store.
-  const [storeIds, setStoreIds] = React.useState<string[] | null>(null)
-  const picked = storeIds ? db.stores.filter((s) => storeIds.includes(s.id)) : defaultStore ? [defaultStore] : []
+  // Any number of stores (Isaac, 31 Dec 2026). None is All stores, which is how the list opens.
+  const [storeIds, setStoreIds] = React.useState<string[]>([])
+  const picked = db.stores.filter((s) => storeIds.includes(s.id))
   const allStores = picked.length === 0
   const store = picked.length === 1 ? picked[0] : undefined
   // Picking a store adds it, picking it again takes it off; taking off the last one goes back to All stores.
