@@ -103,8 +103,6 @@ export type Db = {
   email: string
   defaultStoreId: string
   claudeConnected: boolean
-  /** The items as this app last saw them. A difference on load means the phone synced. */
-  seenItems: Items
   /** The items as they were at the last sync with Supabase. Undefined until the first sync. */
   syncedItems?: Items
   /** The categories as they were at the last sync with Supabase. */
