@@ -59,9 +59,9 @@ function SyncNote({ online }: { online: boolean }) {
 
 function Header({ route, online }: { route: Route; online: boolean }) {
   return (
-    // Three columns: logo and nav, search in the centre of the header, buttons on the right.
-    <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-10 border-b border-border px-8">
-      <div className="flex items-center gap-10 self-stretch">
+    // Logo and nav on the left; search and the buttons together on the right (Isaac, 31 Dec 2026).
+    <header className="flex h-16 shrink-0 items-center justify-between gap-10 border-b border-border px-8">
+      <div className="flex shrink-0 items-center gap-10 self-stretch">
         <a href="#/" className="flex">
           <Logo />
         </a>
@@ -85,9 +85,10 @@ function Header({ route, online }: { route: Route; online: boolean }) {
           })}
         </nav>
       </div>
-      <Search />
-      <div className="flex shrink-0 items-center justify-end gap-2">
+      <div className="flex min-w-0 items-center justify-end gap-2">
+        {/* Before the search, so the search stays put when the note comes and goes. */}
         <SyncNote online={online} />
+        <Search />
         <Button variant="outline" size="icon" aria-label="History" title="History" data-tour="history" onClick={openHistory}>
           <HistoryIcon className="size-4.5" />
         </Button>
