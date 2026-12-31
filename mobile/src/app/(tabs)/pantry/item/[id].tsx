@@ -31,7 +31,7 @@ export default function PantryItem() {
     )
   }
   const name = item.name.toLowerCase()
-  // The aisle in the store you're in or, with All stores or several picked, in each of the item's own stores, as the
+  // The aisle in the store you're in or, with All stores or No store picked, in each of the item's own stores, as the
   // web's item panel does (31 Dec 2026).
   const one = oneStore(state)
   const aisleStores = (one ? [one] : state.stores.filter((s) => item.where.includes(s.id))).filter((s) => !s.noAisleNumbers)

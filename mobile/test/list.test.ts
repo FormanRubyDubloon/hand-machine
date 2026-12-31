@@ -8,7 +8,7 @@ const start = (): PhoneState => {
   const s = demoState()
   // Shopping at Sainsbury's, with everything set to it.
   const items = Object.fromEntries(Object.entries(s.items).map(([id, i]) => [id, { ...i, where: ["sainsburys"] }]))
-  return { ...s, items, shopAt: ["sainsburys"], shop: refreshShop(null, items) }
+  return { ...s, items, shopAt: "sainsburys", shop: refreshShop(null, items) }
 }
 
 describe("the list", () => {
@@ -94,7 +94,7 @@ describe("the list", () => {
 
   it("a store with no aisle numbers lists everything A to Z under one heading", () => {
     const s = start()
-    const t = { ...s, stores: s.stores.map((x) => (x.id === s.shopAt[0] ? { ...x, noAisleNumbers: true } : x)) }
+    const t = { ...s, stores: s.stores.map((x) => (x.id === s.shopAt ? { ...x, noAisleNumbers: true } : x)) }
     const aisles = shopGroups(t)
     expect(aisles.map((a) => a.title)).toEqual(["A to Z"])
   })
@@ -203,7 +203,7 @@ describe("Show ordered items", () => {
 describe("shop done: where next", () => {
   it("lists the other stores by how many of the skipped things each sells, most first", () => {
     let s = start()
-    s = { ...s, shopAt: ["sainsburys"], stores: [...s.stores, { id: "corner", name: "Corner shop", aisles: {} }] }
+    s = { ...s, shopAt: "sainsburys", stores: [...s.stores, { id: "corner", name: "Corner shop", aisles: {} }] }
     s = { ...s, items: { ...s.items, eggs: { ...s.items.eggs, where: ["tesco"] }, rice: { ...s.items.rice, where: ["corner"] }, sardines: { ...s.items.sardines, where: [] } } }
     for (const id of ["eggs", "rice", "sardines"]) s = skip(s, id)
     const next = whereNext(s)

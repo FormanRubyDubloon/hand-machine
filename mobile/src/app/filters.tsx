@@ -1,7 +1,7 @@
 // List filters (sheet). Show: why it's on the list (Staples, For recipes, Added). Stock: Low or Out. Show ordered
 // items: a switch, on by default (26 Nov 2026; Ordered used to be a Stock choice). Which stores' items
 // show is Shop at, from the store name on the list (31 Dec 2026). Each choice applies at once; the counts are of
-// everything on the list for the stores picked. The filters stay on through a shop and clear when a new list starts.
+// everything on the list for what's picked there. The filters stay on through a shop and clear when a new list starts.
 import { router } from "expo-router"
 import * as React from "react"
 import { ScrollView, View } from "react-native"
@@ -29,7 +29,7 @@ export default function Filters() {
   const c = useColours()
   const insets = useSafeAreaInsets()
   const f = state.filter ?? NO_FILTER
-  // Only what's for the stores picked in Shop at.
+  // Only what's for what's picked in Shop at.
   const rows = storeRows(state)
   const shown = rows.filter((r) => matchesFilter(r, f)).length
   // Changing a filter goes back to the first aisle, since the aisles shown change with it.

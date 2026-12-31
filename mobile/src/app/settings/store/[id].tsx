@@ -7,7 +7,7 @@ import { ChevronRight, X } from "lucide-react-native"
 import { aisleLabel, aisleTitle, DEFAULT_AISLES, storeAisles } from "../../../../../prototypes/pantry-app/src/model"
 import { useStore } from "../../../data/store"
 import { useWhere } from "../../../data/where"
-import { addPlace, chooseStores, removePlace, removeStore, renameStore, setAisleCount } from "../../../logic/actions"
+import { addPlace, chooseStore, removePlace, removeStore, renameStore, setAisleCount } from "../../../logic/actions"
 import { forgetPlaces } from "../../../logic/places"
 import { oneStore } from "../../../logic/shop-at"
 import { plural } from "../../../logic/phrases"
@@ -41,7 +41,7 @@ export default function StorePage() {
       <SheetHeader back={{ label: "Stores", onPress: () => router.back() }} full onDone={() => { saveName(); leave(place.trim()) }} />
       <ScrollView contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         <Field label="Name" value={name} onChangeText={setName} onBlur={saveName} />
-        {current ? <Caption style={{ fontSize: 15 }}>You're shopping here now.</Caption> : <Button kind="secondary" label="Shop here now" onPress={() => { local((s) => chooseStores(s, [store.id])); say(`Shopping at ${store.name}.`) }} />}
+        {current ? <Caption style={{ fontSize: 15 }}>You're shopping here now.</Caption> : <Button kind="secondary" label="Shop here now" onPress={() => { local((s) => chooseStore(s, store.id)); say(`Shopping at ${store.name}.`) }} />}
 
         {/* Where it is (31 Dec 2026): for a store it hasn't learned, or has learned wrongly. */}
         {(state.suggestStore || known > 0) && (

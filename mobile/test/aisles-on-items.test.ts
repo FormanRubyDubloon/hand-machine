@@ -11,19 +11,19 @@ const start = (): PhoneState => {
   const s = demoState()
   // Shopping at Sainsbury's, with everything set to it.
   const items = Object.fromEntries(Object.entries(s.items).map(([id, i]) => [id, { ...i, where: ["sainsburys"] }]))
-  return { ...s, items, shopAt: ["sainsburys"], shop: refreshShop(null, items) }
+  return { ...s, items, shopAt: "sainsburys", shop: refreshShop(null, items) }
 }
 
 describe("an item's aisle in a store", () => {
   it("is set at a tick-off and moves the item to that aisle", () => {
     const s = start()
     expect(shopGroups(s)[0].rows.map((r) => r.id)).toContain("sardines")
-    const t = setItemAisle(s, "sardines", s.shopAt[0], 9)
-    expect(t.items.sardines.aisleAt).toEqual({ [s.shopAt[0]]: 9 })
+    const t = setItemAisle(s, "sardines", s.shopAt, 9)
+    expect(t.items.sardines.aisleAt).toEqual({ [s.shopAt]: 9 })
     expect(shopGroups(t).find((a) => a.title === "Aisle 9")!.rows.map((r) => r.id)).toContain("sardines")
     // Clearing it puts it back under No aisle; setting the same again changes nothing.
-    expect(setItemAisle(t, "sardines", s.shopAt[0], null).items.sardines.aisleAt).toBeUndefined()
-    expect(setItemAisle(t, "sardines", s.shopAt[0], 9)).toBe(t)
+    expect(setItemAisle(t, "sardines", s.shopAt, null).items.sardines.aisleAt).toBeUndefined()
+    expect(setItemAisle(t, "sardines", s.shopAt, 9)).toBe(t)
   })
 
   it("is only for that store", () => {
@@ -35,8 +35,8 @@ describe("an item's aisle in a store", () => {
 
   it("can be a named place, which the store learns, walked after the numbers in its own order", () => {
     const s = start()
-    const t = setItemAisle(s, "binbags", s.shopAt[0], "Household corner")
-    const store = t.stores.find((x) => x.id === s.shopAt[0])!
+    const t = setItemAisle(s, "binbags", s.shopAt, "Household corner")
+    const store = t.stores.find((x) => x.id === s.shopAt)!
     expect(store.places).toEqual(["Freezer", "Tills", "Household corner"])
     expect(compareAisles(store, 20, "Freezer")).toBeLessThan(0)
     expect(compareAisles(store, "Tills", "Household corner")).toBeLessThan(0)
@@ -47,12 +47,12 @@ describe("an item's aisle in a store", () => {
 
   it("goes back to No aisle when its place is removed, or its store is", () => {
     const s = start()
-    const t = removePlace(s, s.shopAt[0], "freezer")
-    expect(t.stores.find((x) => x.id === s.shopAt[0])!.places).toEqual(["Tills"])
+    const t = removePlace(s, s.shopAt, "freezer")
+    expect(t.stores.find((x) => x.id === s.shopAt)!.places).toEqual(["Tills"])
     expect(t.items.peas.aisleAt).toBeUndefined()
-    const u = removeStore(s, s.shopAt[0])
-    expect(Object.values(u.items).some((i) => i.aisleAt?.[s.shopAt[0]] !== undefined)).toBe(false)
-    expect(addPlace(s, s.shopAt[0], "tills")).toBe(s)
+    const u = removeStore(s, s.shopAt)
+    expect(Object.values(u.items).some((i) => i.aisleAt?.[s.shopAt] !== undefined)).toBe(false)
+    expect(addPlace(s, s.shopAt, "tills")).toBe(s)
   })
 
   it("is asked for only when it's missing, the store has numbers, and the setting is on", () => {
@@ -66,7 +66,7 @@ describe("an item's aisle in a store", () => {
 
   it("lists each aisle a store has used, with its items, for fixing mistakes", () => {
     const s = start()
-    const store = s.stores.find((x) => x.id === s.shopAt[0])!
+    const store = s.stores.find((x) => x.id === s.shopAt)!
     const aisles = storeAisles(store, Object.values(s.items))
     expect(aisles[0].aisle).toBe(1)
     expect(aisles[aisles.length - 1].aisle).toBe("Freezer")
@@ -75,7 +75,7 @@ describe("an item's aisle in a store", () => {
 
   it("is asked with 20 number tiles, or the store's own number of aisles", () => {
     const s = start()
-    const store = s.stores.find((x) => x.id === s.shopAt[0])!
+    const store = s.stores.find((x) => x.id === s.shopAt)!
     const items = Object.values(s.items)
     expect(aisleTiles(store, items)).toBe(20)
     // A store that's already gone past 20 keeps going.
@@ -89,18 +89,18 @@ describe("an item's aisle in a store", () => {
 
   it("can have a label, shown with the aisle on the list, and removed by clearing it", () => {
     const s = start()
-    const t = setAisleLabel(s, s.shopAt[0], 9, "  Tins and pasta ")
+    const t = setAisleLabel(s, s.shopAt, 9, "  Tins and pasta ")
     expect(shopGroups(t).find((a) => a.title === "Aisle 9")!.label).toBe("Tins and pasta")
-    expect(setAisleLabel(t, s.shopAt[0], 9, "Tins and pasta")).toBe(t)
-    const u = setAisleLabel(setAisleLabel(t, s.shopAt[0], "Freezer", "Back wall"), s.shopAt[0], 9, "")
-    expect(u.stores.find((x) => x.id === s.shopAt[0])!.aisleLabels).toEqual({ freezer: "Back wall" })
+    expect(setAisleLabel(t, s.shopAt, 9, "Tins and pasta")).toBe(t)
+    const u = setAisleLabel(setAisleLabel(t, s.shopAt, "Freezer", "Back wall"), s.shopAt, 9, "")
+    expect(u.stores.find((x) => x.id === s.shopAt)!.aisleLabels).toEqual({ freezer: "Back wall" })
     // Removing a place takes its label too.
-    expect(removePlace(u, s.shopAt[0], "Freezer").stores.find((x) => x.id === s.shopAt[0])!.aisleLabels).toBeUndefined()
+    expect(removePlace(u, s.shopAt, "Freezer").stores.find((x) => x.id === s.shopAt)!.aisleLabels).toBeUndefined()
   })
 
   it("is given to something new added from an aisle", () => {
     const { state, id } = addNew(start(), "Samphire", "", 1, 1)
-    expect(state.items[id].aisleAt).toEqual({ [state.shopAt[0]]: 1 })
+    expect(state.items[id].aisleAt).toEqual({ [state.shopAt]: 1 })
     expect(state.items[id].categoryId).toBe("")
   })
 })

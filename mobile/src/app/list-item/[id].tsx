@@ -37,7 +37,7 @@ export default function ListItemSheet() {
   const store = oneStore(state)
   const aisle = itemAisle(item, store)
   const tags = tagsOf(item).map((t) => state.categories.find((k) => k.id === t)?.name).filter(Boolean)
-  // The aisle in this store, then its tags. A store with no aisle numbers, or a list for several stores, shows only the tags.
+  // The aisle in this store, then its tags. A store with no aisle numbers, or the list for All stores or No store, shows only the tags.
   const where = [!store || store.noAisleNumbers ? null : aisleTitle(aisle), ...tags].filter(Boolean).join(" · ")
   const notInPantry = !!row.isNew && item.inStock - row.got <= 0
 

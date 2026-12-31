@@ -34,7 +34,7 @@ export default function Home() {
   const guesses = toGuess.length
   const guessStores = state.stores.filter((s) => toGuess.some((g) => g.storeId === s.id))
   const guessAt = guessStores.length === 1 ? guessStores[0].name : plural(guessStores.length, "store")
-  // The shop bar counts what's for the stores picked, as the list does. With nothing for them but things
+  // The shop bar counts what's for the choice in Shop at, as the list does. With nothing there but things
   // elsewhere, it counts them all and leaves the stores out (31 Dec 2026).
   const toBuyHere = Object.values(state.items).filter((i) => needOf(i) > 0 && !i.ordered && showsAt(i, state.shopAt)).length
   const toBuy = toBuyHere || home.toBuy
@@ -87,7 +87,7 @@ export default function Home() {
         {home.toReview > 0 &&
           row("review", plural(home.toReview, "new item to review", "new items to review"), "", () => router.navigate({ pathname: "/pantry/browse", params: { review: "1" } }), plural(home.toReview, "new item to review", "new items to review"))}
 
-        {/* Aisle guesses from tags (27 Nov 2026): a single row, only when there are some for the stores picked, or any store. */}
+        {/* Aisle guesses from tags (27 Nov 2026): a single row, only when there are some for the store picked, or any store. */}
         {guesses > 0 &&
           row("aisles", plural(guesses, "aisle guess", "aisle guesses") + " to check", `At ${guessAt}, from your tags`, () => router.navigate({ pathname: "/pantry/browse", params: { review: "aisles" } }), `${plural(guesses, "aisle guess", "aisle guesses")} to check at ${guessAt}`)}
       </ScrollView>

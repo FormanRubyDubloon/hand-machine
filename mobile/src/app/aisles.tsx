@@ -55,7 +55,7 @@ export default function Aisles() {
             options={[{ value: "aisle", label: "Aisles" }, { value: "tag", label: "Tags" }]}
           />
           {by === "aisle" && store?.noAisleNumbers && <Caption>{store.name} has no aisle numbers, so its list goes A to Z.</Caption>}
-          {by === "aisle" && !store && <Caption>Aisles belong to a store, so this list goes A to Z. Pick one store to see its aisles.</Caption>}
+          {by === "aisle" && !store && <Caption>Aisles belong to a store, so this list goes A to Z. Pick a store to see its aisles.</Caption>}
           {by === "tag" && <Caption>Each tag's items {store && !store.noAisleNumbers ? "follow the walk round the store" : "go A to Z"}. Something with two tags is under both.</Caption>}
         </View>
         {filters.length > 0 && (
