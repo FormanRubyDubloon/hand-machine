@@ -2,7 +2,7 @@
 // how many you've got (− and +) over a Got it pill, Skip and Edit (to the item in the Pantry tab), and Remove from
 // list. Stock, minimum, note and aisle field went; the item's pantry page has them.
 import { router, useLocalSearchParams } from "expo-router"
-import { Check, Minus, PenLine, Plus, SkipForward, Undo2 } from "lucide-react-native"
+import { Check, Minus, PackagePlus, PenLine, Plus, SkipForward, Undo2 } from "lucide-react-native"
 import * as React from "react"
 import { Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -117,6 +117,8 @@ export default function ListItemSheet() {
       <View style={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 16, gap: 12 }}>
         <View style={{ flexDirection: "row", gap: 12 }}>
           {!row.done && <Button kind="goldOutline" height={64} label="Skip" icon={<SkipForward size={20} color={focus.ink} />} textColour={focus.ink} accessibilityLabel={`Skip ${item.name} this shop. It stays on your list`} onPress={skipThis} style={{ flex: 1 }} />}
+          {/* A one-off isn't in the pantry: this puts it there (Isaac, 31 Dec 2026). It doesn't tick it off. */}
+          {item.oneOff && <Button kind="goldOutline" height={64} label="Add to pantry" icon={<PackagePlus size={20} color={focus.ink} />} textColour={focus.ink} accessibilityLabel={`Add ${item.name} to your pantry. Doesn't tick it off`} onPress={() => router.replace({ pathname: "/add-to-pantry", params: { id } })} style={{ flex: 1.5 }} />}
           {!notInPantry && !item.oneOff && <Button kind="goldOutline" height={64} label="Edit" icon={<PenLine size={20} color={focus.ink} />} textColour={focus.ink} accessibilityLabel={`Edit ${item.name} in the pantry`} onPress={editInPantry} style={{ flex: 1 }} />}
         </View>
         {asking ? (

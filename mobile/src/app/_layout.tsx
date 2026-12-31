@@ -56,6 +56,7 @@ function App() {
           <Stack.Screen name="aisles" options={full} />
           <Stack.Screen name="search" options={full} />
           <Stack.Screen name="add" options={sheet} />
+          <Stack.Screen name="add-to-pantry" options={sheet} />
           <Stack.Screen name="aisle" options={sheet} />
           <Stack.Screen name="prices" options={sheet} />
           <Stack.Screen name="filters" options={sheet} />
