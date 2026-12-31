@@ -268,7 +268,13 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
                       <TableCell className="pl-3">
                         <span className="flex items-center gap-2">
                           {r.item.oneOff ? (
-                            <span className="text-[15px] font-semibold">{r.item.name}</span>
+                            <>
+                              <span className="text-[15px] font-semibold">{r.item.name}</span>
+                              {/* Not in the pantry: opens the add form with what's known filled in (Isaac, 31 Dec 2026). */}
+                              <Button variant="outline" size="xs" aria-label={`Add item: ${r.item.name}`} title="Add it to your pantry" onClick={() => navigate({ name: "list", item: r.item.id })}>
+                                <PlusIcon />Add item
+                              </Button>
+                            </>
                           ) : (
                             <button type="button" className="text-left text-[15px] font-semibold hover:underline" onClick={() => navigate({ name: "list", item: r.item.id })}>
                               {r.item.name}

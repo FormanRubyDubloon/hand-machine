@@ -423,13 +423,18 @@ export function ItemPanel({ id, prefill, seed, onSaved, onClose }: { id?: string
   // Keep the panel open on a deleted item, to say it's gone.
   const [deleted, setDeleted] = React.useState<string | null>(null)
   const [lastId, setLastId] = React.useState(id)
+  const saved = id && !isNew ? items[id] : undefined
+  // A one-off on the shopping list opens the add form, to make it a pantry item (31 Dec 2026). Held until the panel
+  // closes, so saving doesn't flash the edit panel and a change from the phone doesn't lose what's been filled in.
+  const [oneOff, setOneOff] = React.useState(saved?.oneOff ? saved : undefined)
   if (id !== lastId) {
     setLastId(id)
     setDeleted(null)
+    setOneOff(saved?.oneOff ? saved : undefined)
   }
-  const saved = id && !isNew ? items[id] : undefined
 
   if (isNew) return <AddPanel key={prefill ?? ""} prefill={prefill} seed={seed} onSaved={onSaved} onClose={onClose} />
+  if (oneOff && oneOff.id === id) return <AddPanel key={id} oneOff={oneOff} onClose={onClose} />
   if (deleted) {
     return (
       <PanelShell open onClose={onClose} title={`${deleted} deleted`}>
@@ -477,9 +482,16 @@ function freshForm(prefill?: string, seed?: Partial<Item>, keep?: Partial<Item>)
   }
 }
 
-function AddPanel({ prefill, seed, onSaved, onClose }: { prefill?: string; seed?: Partial<Item>; onSaved?: (id: string) => void; onClose: () => void }) {
+/** The add form for a one-off on the shopping list: what's known filled in, and none in stock as it's still to buy. */
+function oneOffForm(i: Item): AddForm {
+  const extras: Extra[] = [i.where.length && "store", i.price && "price", i.brand && "brand", i.notes && "notes"].filter(Boolean) as Extra[]
+  return { ...freshForm(i.name, { ...i, oneOff: undefined, useBy: [], noExpiry: true }), extras, price: i.price ? penceText(i.price) : "" }
+}
+
+/** `oneOff` is the shopping list's one-off being made a pantry item. */
+function AddPanel({ prefill, seed, oneOff, onSaved, onClose }: { prefill?: string; seed?: Partial<Item>; oneOff?: Item; onSaved?: (id: string) => void; onClose: () => void }) {
   const { items, actions } = usePantry()
-  const [f, setF] = React.useState<AddForm>(() => freshForm(prefill, seed))
+  const [f, setF] = React.useState<AddForm>(() => (oneOff ? oneOffForm(oneOff) : freshForm(prefill, seed)))
   const [addAnother, setAddAnother] = React.useState(false)
   const [toast, setToast] = React.useState("")
   const [done, setDone] = React.useState<{ title: string; line: string } | null>(null)
@@ -533,6 +545,10 @@ function AddPanel({ prefill, seed, onSaved, onClose }: { prefill?: string; seed?
       },
       units,
     )
+    if (oneOff) {
+      actions.keepOneOff(item)
+      return onClose()
+    }
     actions.saveItem(item, true)
     onSaved?.(item.id)
     // Adding from a recipe goes straight back to the recipe.
@@ -552,6 +568,10 @@ function AddPanel({ prefill, seed, onSaved, onClose }: { prefill?: string; seed?
 
   const addToExisting = () => {
     if (!dup) return
+    if (oneOff) {
+      actions.swapOneOff(oneOff.id, dup.id)
+      return onClose()
+    }
     actions.setStock(dup.id, dup.inStock + 1)
     const after = dup.inStock + 1
     setDone({ title: `${dup.name} updated`, line: `Added ${unitText2(dup, 1)} to ${dup.name}. You now have ${unitText2(dup, after)}.` })
@@ -583,10 +603,12 @@ function AddPanel({ prefill, seed, onSaved, onClose }: { prefill?: string; seed?
         <div className="flex shrink-0 flex-col gap-2.5 border-t border-border px-8 pt-3.5 pb-[18px]">
           {missing.length > 0 && <span className="text-[13px] text-muted-foreground">To add it, give it {nameList(missing)}.</span>}
           <div className="flex items-center gap-2">
-            <label className="flex min-h-10 flex-1 items-center gap-2.5 text-sm">
-              <input type="checkbox" checked={addAnother} onChange={(e) => setAddAnother(e.target.checked)} className={cn("size-[18px] accent-primary", focus)} />
-              Add another after this
-            </label>
+            {oneOff ? <span className="flex-1" /> : (
+              <label className="flex min-h-10 flex-1 items-center gap-2.5 text-sm">
+                <input type="checkbox" checked={addAnother} onChange={(e) => setAddAnother(e.target.checked)} className={cn("size-[18px] accent-primary", focus)} />
+                Add another after this
+              </label>
+            )}
             <button type="button" className={cn(quietButton, focus)} onClick={onClose}>Cancel</button>
             <button type="button" className={cn(primaryButton, "px-[18px]", focus)} disabled={missing.length > 0} onClick={submit}>Add item</button>
           </div>
@@ -633,7 +655,9 @@ function AddPanel({ prefill, seed, onSaved, onClose }: { prefill?: string; seed?
               You already have <strong>{dup.name}</strong>: {dup.inStock ? haveText(dup) : "none in stock"}{dup.location ? ` ${placeText(dup.location)}` : ""}.
             </span>
             <div className="flex flex-wrap items-center gap-4">
-              <button type="button" className={cn(primaryButton, focus)} onClick={addToExisting}>Add {unitText2(dup, 1)} to stock instead</button>
+              <button type="button" className={cn(primaryButton, focus)} onClick={addToExisting}>
+                {oneOff ? `Use ${dup.name} on the list instead` : `Add ${unitText2(dup, 1)} to stock instead`}
+              </button>
               <button type="button" className={cn(textLink, focus)} onClick={() => setF((s) => ({ ...s, dupDismissed: dup.id }))}>Add as a separate item</button>
             </div>
           </div>
@@ -733,7 +757,7 @@ function AddPanel({ prefill, seed, onSaved, onClose }: { prefill?: string; seed?
             </div>
           )}
 
-          <ListBoxView box={addListBox(i)} />
+          <ListBoxView box={oneOff ? listBox(i) : addListBox(i)} />
         </section>
 
         <section aria-labelledby="add-optional" className="flex flex-col gap-3.5">

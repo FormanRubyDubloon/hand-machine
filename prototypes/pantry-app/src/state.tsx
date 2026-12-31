@@ -11,6 +11,7 @@ import {
   syncHistory, syncRecipes, syncStores,
 } from "./sync"
 import { deleteCategories } from "../../shared/src/pantry-remote"
+import { keepOneOff, swapOneOff } from "./one-off"
 import { href } from "./router"
 import type { CategoryColour, CategoryIcon } from "../../shared/src/category-look"
 import {
@@ -467,6 +468,23 @@ function usePantryState() {
         { title: `Added ${cap(name)} to the shopping list`, detail: "A one-off · stock isn't tracked", itemIds: [id] },
       )
       toast(`Added ${cap(name)} to the list`, { description: "As a one-off" })
+    },
+    /** A one-off's Add item: the filled-in form makes it a pantry item, still on the list. */
+    keepOneOff(draft: Item) {
+      commit((s) => ({ ...s, items: keepOneOff(s.items, draft) }), {
+        title: `Added ${draft.name} to the pantry`, detail: "From the shopping list · still on it", itemIds: [draft.id],
+      })
+      toast(`Added ${draft.name} to the pantry`, { description: "It's still on the shopping list." })
+    },
+    /** The pantry had it all along: that item goes on the list in the one-off's place. */
+    swapOneOff(oneOffId: string, itemId: string) {
+      const gone = ref.current.items[oneOffId]
+      const i = ref.current.items[itemId]
+      if (!gone || !i) return
+      commit((s) => ({ ...s, items: swapOneOff(s.items, oneOffId, itemId) }), {
+        title: `Put ${i.name} on the shopping list`, detail: `In place of the one-off "${gone.name}"`, itemIds: [itemId, oneOffId],
+      })
+      toast(`${i.name} is on the list`, { description: "In place of the one-off." })
     },
 
     // ----- recipes -----
