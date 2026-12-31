@@ -3,6 +3,9 @@ import { daysUntil, fullOf, isBulk, isStaple, lowAndLast, shortfall, soonest, ty
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
+/** "Tesco", "Tesco or Lidl", "Tesco, Lidl or Aldi". */
+export const orList = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`)
+
 /** The unit word for n: "bag" or "bags". Empty when the item has no unit. */
 export const word = (i: Item, n: number) => (i.unit ? (n === 1 ? i.unit[0] : i.unit[1]) : "")
 

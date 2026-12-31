@@ -1,13 +1,13 @@
 // List filters (sheet). Show: why it's on the list (Staples, For recipes, Added). Stock: Low or Out. Show ordered
 // items: a switch, on by default (26 Nov 2026; Ordered used to be a Stock choice). Store: only items set to the
 // store you're in (Batch 3; items for any store are hidden too since 26 Nov 2026). Each choice applies at once; the
-// counts are of everything on the list. The filters stay on through a shop and clear when a new list starts.
+// counts are of everything on this store's list. The filters stay on through a shop and clear when a new list starts.
 import { router } from "expo-router"
 import * as React from "react"
 import { ScrollView, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useStore } from "../data/store"
-import { filtersOn, matchesFilter, NO_FILTER, rowsOf, type ListFilter } from "../logic/list"
+import { filtersOn, matchesFilter, NO_FILTER, storeRows, type ListFilter } from "../logic/list"
 import { Button, Caption, Chip, Label, Toggle } from "../ui/kit"
 import { SheetHeader } from "../ui/sheet"
 import { useColours } from "../ui/theme"
@@ -29,7 +29,8 @@ export default function Filters() {
   const c = useColours()
   const insets = useSafeAreaInsets()
   const f = state.filter ?? NO_FILTER
-  const rows = rowsOf(state)
+  // Only what's for the store you're in: items set only to other stores aren't on this list (31 Dec 2026).
+  const rows = storeRows(state)
   const store = state.stores.find((x) => x.id === state.storeId)
   const shown = rows.filter((r) => matchesFilter(r, f, state.storeId)).length
   // Changing a filter goes back to the first aisle, since the aisles shown change with it.
@@ -73,7 +74,7 @@ export default function Filters() {
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               <Chip label={`Only items for ${store?.name ?? "this store"} · ${n({ thisStore: true })}`} on={!!f.thisStore} onPress={() => set({ ...f, thisStore: !f.thisStore || undefined })} />
             </View>
-            <Caption>Shows only things set to {store?.name ?? "this store"}. Items for any store are hidden.</Caption>
+            <Caption>Hides items for any store, leaving the ones you've set to {store?.name ?? "this store"}.</Caption>
           </View>
         )}
         <Caption>{filtersOn(f) ? `Showing ${shown} of ${rows.length} on the list.` : `Showing everything on the list (${rows.length}).`}</Caption>

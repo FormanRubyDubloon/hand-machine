@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { minutesText } from "../../../shared/src/pantry"
 import {
-  daysUntil, isBulk, isStaple, listRows, listTotal, locationLabel, lower, recipeInfo, soonest, stockOf, type Item, type Items, type Recipe,
+  daysUntil, isBulk, isStaple, listRows, listTotal, locationLabel, lower, recipeInfo, soldAt, soonest, stockOf, type Item, type Items, type Recipe,
 } from "../model"
 import { navigate } from "../router"
 import { usePantry } from "../state"
@@ -235,13 +235,17 @@ function UseItUp({ all }: { all: Item[] }) {
 
 function NextShop() {
   const { db, items } = usePantry()
-  const rows = listRows(items).filter((r) => !r.item.ordered)
-  if (!rows.length) return null
+  const all = listRows(items).filter((r) => !r.item.ordered)
+  if (!all.length) return null
+  // What's for the default store, as the list opens. With nothing for it but things for other stores, it counts them
+  // all and leaves the store's name out (31 Dec 2026).
   const store = db.stores.find((s) => s.id === db.defaultStoreId) ?? db.stores[0]
+  const here = all.filter((r) => !store || soldAt(r.item, store))
+  const rows = here.length ? here : all
   const total = listTotal(rows)
   const low = rows.filter((r) => isStaple(r.item) && stockOf(r.item) !== null).length
   const line = [
-    store?.name,
+    here.length ? store?.name : null,
     total.pence > 0 ? `${total.approximate ? "about " : ""}£${Math.round(total.pence / 100)}` : null,
     low ? `${low} ${low === 1 ? "Staple" : "Staples"} running low` : null,
   ].filter(Boolean).join(" · ")

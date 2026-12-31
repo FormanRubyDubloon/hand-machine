@@ -1,5 +1,5 @@
 // SHOP DONE (26 Nov 2026, Isaac's design): what the List shows once everything is ticked, ordered or skipped. Always
-// dark, like the item sheet. What you got and what's left; for anything skipped, where else sells it ("Where
+// dark, like the item sheet. What you got and what's left; for anything skipped or only sold elsewhere, where to get it ("Where
 // next?", the store with the most first); Finish for today starts a new list. Undo last tick brings the list back.
 import { ChevronRight, Undo2 } from "lucide-react-native"
 import * as React from "react"
@@ -14,7 +14,7 @@ export function ShopDone({ storeName, got, left, next, undo, offline, toReview, 
   storeName?: string
   /** Rows ticked off this shop. */
   got: number
-  /** Rows skipped this shop: still to get. */
+  /** Still to get: skipped this shop, or only for other stores. */
   left: number
   next: NextStore[]
   /** The last tick, if this screen knows it. */

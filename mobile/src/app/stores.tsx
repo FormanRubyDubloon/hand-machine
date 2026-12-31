@@ -1,4 +1,5 @@
-// Which store? (sheet). Choosing one reorders the list by each item's aisle there and goes back to the first aisle.
+// Which store? (sheet). Choosing one shows the items for it (and those for any store), in order of each item's aisle
+// there, and goes back to the first aisle.
 import { router } from "expo-router"
 import { Check } from "lucide-react-native"
 import * as React from "react"

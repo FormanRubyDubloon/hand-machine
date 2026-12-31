@@ -7,10 +7,11 @@ import { ArrowRight, ChevronRight } from "lucide-react-native"
 import * as React from "react"
 import { AccessibilityInfo, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { soonest } from "../../../../../prototypes/pantry-app/src/model"
+import { needOf, soonest } from "../../../../../prototypes/pantry-app/src/model"
 import { useStore } from "../../../data/store"
 import { guessesToCheck } from "../../../logic/aisle-guesses"
 import { dateLine, greeting, homeSummary, tonightLabel, tonightLine, tonightPicks } from "../../../logic/home"
+import { forStore } from "../../../logic/list"
 import { expiryText, plural } from "../../../logic/phrases"
 import { recipeRows } from "../../../logic/recipes"
 import { TonightPotArt } from "../../../ui/art"
@@ -30,7 +31,11 @@ export default function Home() {
   const seeSoon = () => router.navigate({ pathname: "/pantry/browse", params: { all: "1", show: "soon" } })
   const store = state.stores.find((s) => s.id === state.storeId) ?? state.stores[0]
   const guesses = guessesToCheck(state).length
-  const shopSub = [store?.name, home.lowOrOut ? `${home.lowOrOut} low or out` : ""].filter(Boolean).join(" · ")
+  // The shop bar counts what's for the store you're in, as the list does. With nothing for it but things for other
+  // stores, it counts them all and leaves the store's name out (31 Dec 2026).
+  const toBuyHere = Object.values(state.items).filter((i) => needOf(i) > 0 && !i.ordered && forStore(i, store?.id)).length
+  const toBuy = toBuyHere || home.toBuy
+  const shopSub = [toBuyHere ? store?.name : "", home.lowOrOut ? `${home.lowOrOut} low or out` : ""].filter(Boolean).join(" · ")
 
   const row = (key: string, title: string, sub: string, onPress: () => void, label: string) => (
     <Press key={key} onPress={onPress} accessibilityLabel={label} style={{ minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderBottomColor: c.line, paddingVertical: 10 }}>
@@ -88,11 +93,11 @@ export default function Home() {
           <Press
             onPress={() => router.navigate("/list")}
             tint={c.focus.press}
-            accessibilityLabel={`${plural(home.toBuy, "thing")} to buy${shopSub ? `. ${shopSub}` : ""}. Shop`}
+            accessibilityLabel={`${plural(toBuy, "thing")} to buy${shopSub ? `. ${shopSub}` : ""}. Shop`}
             style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: c.shopBar, borderRadius: radius.base, paddingVertical: 14, paddingHorizontal: 16 }}
           >
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontFamily: font.semibold, fontSize: 18, lineHeight: 23, color: c.onShopBar }}>{plural(home.toBuy, "thing")} to buy</Text>
+              <Text style={{ fontFamily: font.semibold, fontSize: 18, lineHeight: 23, color: c.onShopBar }}>{plural(toBuy, "thing")} to buy</Text>
               {!!shopSub && <Text style={{ fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: c.shopBarLabel }}>{shopSub}</Text>}
             </View>
             {/* Looks like the app's gold button; the whole bar is the one target. */}

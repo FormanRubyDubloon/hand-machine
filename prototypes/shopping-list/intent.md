@@ -29,6 +29,7 @@ Each pantry item records:
 - minimum level
 - tags (optional, any number, such as dairy and breakfast; they don't decide where the item is in a shop)
 - aisle, for each store I shop in (a number, or a named place such as Freezer or Tills; blank until I give it one)
+- stores I buy it at (optional, any number; none means any store)
 - location (fridge, freezer, cupboard, counter or other)
 - use-by date
 - bought date (when I last bought it)
@@ -63,6 +64,7 @@ Each recipe records:
 - If I undo the check-off on the phone, the item comes off stock again (and doesn't go into the pantry if it was new).
 - Items that are already in the pantry stay there while they're on the list. If I have none, they show as Out.
 - On the phone I choose how I shop: by aisle or by tag. The list has an Aisles menu and a Tags menu. Aisles shows the list in the order I walk the store (see Aisles) and lets me jump to one aisle. Tags lets me pick a tag, such as everything for the butcher or the greengrocer, and shows only items with it. Items with no tags show under No tag.
+- The list shows what I can buy at the store I've chosen: items set to that store (among others or not) and items with no store. Items set only to other stores are hidden until I choose one of theirs (decided 31 Dec 2026).
 - I can mark an item on the list as Ordered (for example, when I've ordered it online), so I don't also buy it in a shop. It stays on the list, marked Ordered, until it arrives and is no longer needed; then the mark clears by itself. I mark it in the admin app's shopping list or by telling Claude, and the mobile app's shopping list shows it.
 
 **Aisles**

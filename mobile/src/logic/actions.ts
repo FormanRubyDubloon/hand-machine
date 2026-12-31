@@ -194,12 +194,12 @@ export function addNew(s: PhoneState, name: string, categoryId: string, qty = 1,
 }
 
 /**
- * The store an item is bought at, as Collca on the web's item panel sets it: one store, or none for any store
- * (Batch 2, 24 Nov 2026). It syncs as `store_ids`.
+ * The stores an item is bought at, as Collca on the web's item panel sets them: any number, or none for any store
+ * (one store until 31 Dec 2026). They're kept in the stores' own order and sync as `store_ids`.
  */
-export function setStore(s: PhoneState, id: string, storeId: string | null): PhoneState {
+export function setStores(s: PhoneState, id: string, storeIds: string[]): PhoneState {
   const i = s.items[id]
-  const where = storeId ? [storeId] : []
+  const where = s.stores.filter((x) => storeIds.includes(x.id)).map((x) => x.id)
   if (!i || JSON.stringify(i.where) === JSON.stringify(where)) return s
   return edit(s, id, (x) => ({ ...x, where }))
 }

@@ -137,7 +137,8 @@ export type Row = {
 /**
  * The list filters: why it's there and how much is left (as on the pantry app's shopping list), Show ordered items
  * (a switch, on unless `hideOrdered`; 26 Nov 2026, it replaced the Ordered stock filter), and Only items for this
- * store (Batch 3), which since 26 Nov 2026 shows only items set to this store: items for any store are hidden too.
+ * store (Batch 3), which hides items for any store too (26 Nov 2026). Items set only to other stores are never shown,
+ * filter or not (`forStore`; Isaac, 31 Dec 2026).
  */
 export type ListFilter = { show: "all" | "staples" | "recipes" | "added"; stock: "all" | "low" | "out"; hideOrdered?: boolean; thisStore?: boolean }
 export const NO_FILTER: ListFilter = { show: "all", stock: "all" }
@@ -154,7 +155,7 @@ export const filterNames = (f: ListFilter | undefined) =>
 /** How many filters are on (0 to 4). */
 export const filtersOn = (f: ListFilter | undefined) => (f ? Number(f.show !== "all") + Number(!!stockOn(f)) + Number(!!f.hideOrdered) + Number(!!f.thisStore) : 0)
 
-/** Whether an item is for this store: no store chosen (every store), or this one. Where next uses this. */
+/** Whether an item is for this store: no store chosen (every store), or this one is among its stores. */
 export const forStore = (i: Item, storeId: string | undefined) => !storeId || i.where.length === 0 || i.where.includes(storeId)
 
 /** Whether an item is set to this store (the This store filter): items for any store don't count. */
@@ -201,9 +202,25 @@ export function rowsOf(state: Pick<PhoneState, "items" | "shop">): Row[] {
   })
 }
 
-/** The rows on screen: not skipped this shop, and let through by the filters. */
+/**
+ * The rows for the store you're in (Isaac, 31 Dec 2026): items with this store among theirs, and items with no store.
+ * Items set only to other stores are hidden here and wait for those stores.
+ */
+export const storeRows = (state: Pick<PhoneState, "items" | "shop" | "storeId">) => rowsOf(state).filter((r) => forStore(r.item, state.storeId))
+
+/** Still to get, but only at other stores, so not on this store's list. Ordered ones don't count: they're coming. */
+export const elsewhereRows = (state: Pick<PhoneState, "items" | "shop" | "storeId">) =>
+  rowsOf(state).filter((r) => !r.done && !r.ordered && !forStore(r.item, state.storeId))
+
+/** The rows on screen: for this store, not skipped this shop, and let through by the filters. */
 export const shownRows = (state: Pick<PhoneState, "items" | "shop" | "filter" | "storeId">) =>
-  rowsOf(state).filter((r) => !r.skipped && matchesFilter(r, state.filter, state.storeId))
+  storeRows(state).filter((r) => !r.skipped && matchesFilter(r, state.filter, state.storeId))
+
+/** Everything still to get once this store is done: skipped this shop, or only sold at other stores. */
+export const leftAfter = (state: Pick<PhoneState, "items" | "shop" | "storeId">) => {
+  const elsewhere = new Set(elsewhereRows(state).map((r) => r.id))
+  return rowsOf(state).filter((r) => r.skipped || elsewhere.has(r.id))
+}
 
 /** Unticked first, then ticked; A to Z within each. */
 export const sortRows = (rows: Row[]) =>
@@ -280,12 +297,12 @@ export const tickedText = (r: Row, got: number) => {
 export type NextStore = { store: Store; rows: Row[]; names: string }
 
 /**
- * Where next (Shop done screen, 26 Nov 2026): the other stores, by how many of the things still to get (skipped
- * this shop) each one sells, most first. An item with no store chosen is for every store, as in the This store
- * filter. Stores that sell none of them are left out.
+ * Where next (Shop done screen, 26 Nov 2026): the other stores, by how many of the things still to get (skipped this
+ * shop, or only for other stores) each one sells, most first. An item with no store chosen is for every store.
+ * Stores that sell none of them are left out.
  */
 export function whereNext(state: Pick<PhoneState, "items" | "shop" | "stores" | "storeId">): NextStore[] {
-  const left = rowsOf(state).filter((r) => r.skipped)
+  const left = leftAfter(state)
   return state.stores
     .filter((s) => s.id !== state.storeId)
     .map((store) => {

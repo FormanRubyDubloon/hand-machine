@@ -13,7 +13,7 @@ import type { PhoneState } from "../../../data/state"
 import { TOAST_UNDO_MS, useStore } from "../../../data/store"
 import { chooseStore, restoreAll, restoreTicks, skipRows, tickAll, tickOne, tickRows, untick, clearShop } from "../../../logic/actions"
 import { homeSummary } from "../../../logic/home"
-import { asksForAisle, filtersOn, leftOf, refreshShop, rowsOf, shopGroups, shownRows, sortRows, tickedText, whereNext, type Row } from "../../../logic/list"
+import { asksForAisle, elsewhereRows, filtersOn, leftAfter, leftOf, refreshShop, rowsOf, shopGroups, shownRows, storeRows, sortRows, tickedText, whereNext, type Row } from "../../../logic/list"
 import { Body, Button, Caption, Display, IconButton, Press } from "../../../ui/kit"
 import { ShopDone } from "../../../ui/shop-done"
 import { TagMark } from "../../../ui/tags"
@@ -40,16 +40,22 @@ export default function ListScreen() {
   const all = state.aisle === "all"
   const at = all ? 0 : Math.min(Math.max(0, state.aisle as number), Math.max(0, aisles.length - 1))
   const aisle = aisles[at]
-  // Everything on the list decides "empty" and "shop done"; what the filters let through is what's shown.
+  // Everything on the list decides "empty"; what's for this store decides "shop done"; what the filters let through
+  // is what's shown. Items set only to other stores aren't shown here (31 Dec 2026).
   const allRows = rowsOf(state)
+  const hereRows = storeRows(state)
   const rows = shownRows(state)
   const totalLeft = leftOf(rows)
   const empty = allRows.length === 0
   // Skipped rows still need buying, but not in this shop, so they don't keep it from being done.
   const skipped = allRows.filter((r) => r.skipped)
-  const shopDone = !empty && allRows.every((r) => r.done || r.ordered || r.skipped)
+  const noneHere = !empty && hereRows.length === 0
+  const shopDone = hereRows.length > 0 && hereRows.every((r) => r.done || r.ordered || r.skipped)
+  const elsewhere = elsewhereRows(state).length
   const filtered = filtersOn(state.filter)
-  const noMatch = !empty && rows.length === 0 && skipped.length < allRows.length
+  const noMatch = hereRows.length > 0 && rows.length === 0
+  // No heading to show: nothing on the list, nothing for this store, or nothing the filters let through.
+  const blank = empty || noneHere || noMatch
 
   const go = React.useCallback((i: number | "all") => local((s) => ({ ...s, aisle: i })), [local])
 
@@ -164,9 +170,11 @@ export default function ListScreen() {
   }
 
   // ----- the heading -----
-  const title = all ? "All items" : empty || noMatch ? "Shopping list" : (aisle?.title ?? "")
+  const title = noneHere ? "Shopping list" : all ? "All items" : blank ? "Shopping list" : (aisle?.title ?? "")
   const meta = empty
     ? "All done"
+    : noneHere
+      ? "Nothing to buy here"
     : noMatch
       ? "Nothing matches the filters"
     : all
@@ -206,7 +214,7 @@ export default function ListScreen() {
       <ShopDone
         storeName={store?.name}
         got={allRows.filter((r) => r.done).length}
-        left={skipped.length}
+        left={leftAfter(state).length}
         next={whereNext(state)}
         undo={undo ? {
           name: undo.name,
@@ -234,18 +242,18 @@ export default function ListScreen() {
         </Press>
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
           <View style={{ flex: 1, gap: 6 }}>
-            <Press fade disabled={empty || noMatch} onPress={() => router.push("/aisles")} accessibilityLabel={`${title}. ${byTag ? "All tags" : "All aisles"}`} style={{ alignSelf: "flex-start", opacity: 1 }}>
+            <Press fade disabled={blank} onPress={() => router.push("/aisles")} accessibilityLabel={`${title}. ${byTag ? "All tags" : "All aisles"}`} style={{ alignSelf: "flex-start", opacity: 1 }}>
               {/* An underline 2 pt thick, 6 pt below the name, as in the prototype (text underlines can't be offset). */}
               {/* Shopping by tag, the heading leads with the tag's icon in its colour (Isaac's change, 24 Nov 2026). */}
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                 {!all && headingTag && <TagMark tag={headingTag} size="md" />}
-                <View style={{ flexShrink: 1, alignSelf: "flex-start", borderBottomWidth: empty || noMatch ? 0 : 2, borderBottomColor: c.primary, paddingBottom: 2, marginBottom: 4 }}>
+                <View style={{ flexShrink: 1, alignSelf: "flex-start", borderBottomWidth: blank ? 0 : 2, borderBottomColor: c.primary, paddingBottom: 2, marginBottom: 4 }}>
                   <Display size={32}>{title}</Display>
                 </View>
               </View>
             </Press>
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
-              <Caption style={{ fontSize: 15 }}>{!all && !empty && !noMatch && aisle?.label ? <><Text style={{ fontFamily: font.semibold, color: c.ink }}>{aisle.label}</Text> · </> : null}{meta}</Caption>
+              <Caption style={{ fontSize: 15 }}>{!all && !blank && aisle?.label ? <><Text style={{ fontFamily: font.semibold, color: c.ink }}>{aisle.label}</Text> · </> : null}{meta}</Caption>
               {/* What's skipped this shop, beside what's left; it opens the Skipped sheet (Isaac's change, 24 Nov 2026). */}
               {skipped.length > 0 && (
                 <Press fade onPress={() => router.push("/skipped")} hitSlop={12} accessibilityRole="button" accessibilityLabel={`${skipped.length} skipped this shop. Show them`}>
@@ -257,9 +265,9 @@ export default function ListScreen() {
           <IconButton
             label={filtered ? `Filters, ${filtered} on` : "Filters"}
             filled={!!filtered}
-            disabled={empty}
+            disabled={empty || noneHere}
             onPress={() => router.push("/filters")}
-            style={empty ? { opacity: 0.4 } : undefined}
+            style={empty || noneHere ? { opacity: 0.4 } : undefined}
           >
             <SlidersHorizontal size={22} color={filtered ? c.onPrimary : c.ink} strokeWidth={2} />
           </IconButton>
@@ -277,6 +285,19 @@ export default function ListScreen() {
           </Body>
         )}
 
+        {/* Everything on the list is for other stores (31 Dec 2026). */}
+        {noneHere && (
+          <View style={{ paddingVertical: 24, gap: 12, alignItems: "flex-start" }}>
+            <Body>
+              <Text style={{ fontFamily: font.bold }}>Nothing to buy at {store?.name ?? "this store"}.</Text>
+              {elsewhere ? ` ${plural(elsewhere, "thing")} on the list ${elsewhere === 1 ? "is" : "are"} for other stores.` : ""}
+            </Body>
+            <Press fade onPress={() => router.push("/stores")} style={{ minHeight: 44, justifyContent: "center" }}>
+              <Text style={{ fontFamily: font.medium, fontSize: 16, color: c.ink, textDecorationLine: "underline" }}>Change store</Text>
+            </Press>
+          </View>
+        )}
+
         {noMatch && (
           <View style={{ paddingVertical: 24, gap: 12, alignItems: "flex-start" }}>
             <Body>Nothing on the list matches the filters.</Body>
@@ -287,7 +308,7 @@ export default function ListScreen() {
         )}
 
         <Animated.View style={slide}>
-          {noMatch ? null : all ? (
+          {blank ? null : all ? (
             sortRows(rows).map((r) => <ListRow key={r.id} r={r} onTick={tick} onHold={tickRest} />)
           ) : aisle ? (
             aisle.rows.map((r) => <ListRow key={r.id} r={r} onTick={tick} onHold={tickRest} />)
@@ -325,7 +346,7 @@ export default function ListScreen() {
           )}
         </Animated.View>
 
-        {!empty && !noMatch && nextWithItems >= 0 && (
+        {!blank && nextWithItems >= 0 && (
           <View style={{ marginTop: 20 }}>
             <Press onPress={() => go(nextWithItems)} accessibilityLabel={`Done here. Next: ${aisles[nextWithItems].title}, ${aisles[nextWithItems].left} left`} style={{ minHeight: 64, borderRadius: radius.base, backgroundColor: c.primary, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", gap: 12 }}>
               <View style={{ flex: 1 }}>

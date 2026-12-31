@@ -8,15 +8,12 @@ import { Platform, ScrollView, Text, View } from "react-native"
 import { aisleTitle, isBulk, isStaple, itemAisle, shortfall, locationLabel, tagsOf, type Location } from "../../../../../../prototypes/pantry-app/src/model"
 import { useStore } from "../../../../data/store"
 import { acceptGuesses, guessFor, guessReason } from "../../../../logic/aisle-guesses"
-import { addOne, approve, openOne, setOpenLow, setLocation, setMin, setNotes, setStore, setUseBy, usedOne } from "../../../../logic/actions"
-import { stockStatus, expiryText } from "../../../../logic/phrases"
-import { AisleField, BackLink, Body, Button, Caption, Chip, Display, Field, InfoBox, Label, Picker, Press, Stepper, Toggle } from "../../../../ui/kit"
+import { addOne, approve, openOne, setOpenLow, setLocation, setMin, setNotes, setStores, setUseBy, usedOne } from "../../../../logic/actions"
+import { expiryText, orList, stockStatus } from "../../../../logic/phrases"
+import { AisleField, BackLink, Body, Button, Caption, Chip, Display, Field, InfoBox, Label, Press, Stepper, Toggle } from "../../../../ui/kit"
 import { LOCATIONS } from "../../../../ui/locations"
 import { TagMark } from "../../../../ui/tags"
 import { font, radius, space, useColours } from "../../../../ui/theme"
-
-/** The store dropdown's "Any store", which is no store id. */
-const ANY = "__any"
 
 export default function PantryItem() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -55,6 +52,10 @@ export default function PantryItem() {
     if (n > item.inStock) change((st) => addOne(st, id), note(bulk ? `Added a ${unit} of ${name}` : `Added 1 ${name}`, `stock:${id}`))
     else if (n < item.inStock) change((st) => usedOne(st, id), note(bulk ? `Finished a ${unit} of ${name}` : `Used 1 ${name}`, `stock:${id}`))
   }
+
+  const storeNames = (ids: string[]) => state.stores.filter((st) => ids.includes(st.id)).map((st) => st.name)
+  const pickStores = (ids: string[]) =>
+    change((s) => setStores(s, id, ids), note(ids.length ? `${item.name}: buy at ${orList(storeNames(ids))}` : `${item.name}: any store`, `stores:${id}`))
 
   return (
     <View style={{ flex: 1 }}>
@@ -132,14 +133,17 @@ export default function PantryItem() {
         )}
 
         {state.stores.length > 1 && (
-          <View style={{ gap: 6 }}>
-            <Picker
-              label="Store"
-              value={item.where[0] ?? ANY}
-              options={[{ id: ANY, name: "Any store" }, ...state.stores.map((st) => ({ id: st.id, name: st.name }))]}
-              onPick={(k) => change((s) => setStore(s, id, k === ANY ? null : k), note(k === ANY ? `${item.name}: any store` : `${item.name}: buy at ${state.stores.find((st) => st.id === k)?.name}`))}
-            />
-            <Caption>{item.where.length ? "It's only on the list when you shop there." : "On the list wherever you shop."}</Caption>
+          <View style={{ gap: 8 }}>
+            {/* Any number of stores (31 Dec 2026). Any store is none chosen: tapping it clears the others. */}
+            <Label>Stores</Label>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              <Chip label="Any store" on={!item.where.length} onPress={() => pickStores([])} />
+              {state.stores.map((st) => {
+                const on = item.where.includes(st.id)
+                return <Chip key={st.id} label={st.name} on={on} onPress={() => pickStores(on ? item.where.filter((x) => x !== st.id) : [...item.where, st.id])} />
+              })}
+            </View>
+            <Caption>{item.where.length ? `Only on the list when you shop at ${orList(storeNames(item.where))}.` : "On the list wherever you shop."}</Caption>
           </View>
         )}
 
