@@ -106,6 +106,8 @@ export const font = {
   medium: "Figtree_500Medium",
   semibold: "Figtree_600SemiBold",
   bold: "Figtree_700Bold",
+  italic: "Figtree_400Regular_Italic",
+  boldItalic: "Figtree_700Bold_Italic",
   serif: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, serif" }) as string,
 }
 

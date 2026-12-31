@@ -152,7 +152,7 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
         <Field label="Method" hint="One step per line.">
           <Textarea value={method} onChange={(e) => setMethod(e.target.value)} className="min-h-40 border border-border p-3" />
         </Field>
-        <Field label="My notes">
+        <Field label="My notes" hint="You can use markdown: **bold**, *italic*, # heading, - list, [link](https://…).">
           <Textarea value={draft.notes ?? ""} onChange={(e) => set({ notes: e.target.value || undefined })} className="min-h-16" />
         </Field>
         {tried && !ok && <p className="text-sm text-destructive">Add a name and at least one ingredient first.</p>}

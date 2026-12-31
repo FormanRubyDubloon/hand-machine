@@ -97,7 +97,8 @@ const recipes: Recipe[] = [
   { id: "keema", name: "Beef keema with sweet potato, carrot & spinach", serves: 4, minutes: 45, wantToCook: false, tags: ["Indian", "dinner"], ingredients: [
     ing("500 g minced beef", "mince", 1), ing("2 sweet potatoes", "sweetpot", 2), ing("2 carrots", "carrots", 2), ing("1 bag spinach", "spinach"),
     ing("1 onion", "onions"), ing("2 tsp garam masala", "garam", 1, { partial: true }), ing("1 × 400 g tin chopped tomatoes", "tomatoes")],
-    method: ["Peel and dice the sweet potatoes and carrots.", "Fry the onion in a little oil for 5 minutes until soft.", "Add the mince and brown it, breaking it up as it cooks.", "Stir in the garam masala, then the tomatoes, sweet potato and carrot. Simmer for 25 minutes.", "Wilt the spinach through and serve."] },
+    method: ["Peel and dice the sweet potatoes and carrots.", "Fry the onion in a little oil for 5 minutes until soft.", "Add the mince and brown it, breaking it up as it cooks.", "Stir in the garam masala, then the tomatoes, sweet potato and carrot. Simmer for 25 minutes.", "Wilt the spinach through and serve."],
+    notes: "# Next time\nUse **half the chilli** and *double* the lime.\nRest it for ~10 minutes before serving.\n\n- Freezes well for a month\n- Good with flatbreads or rice\n\n1. Dice the veg the night before\n2. Take the mince out early\n\n> Dad's version swaps beef for lamb.\n\nAdapted from [an old favourite](https://example.com/keema)." },
   { id: "linguine", name: "Sardine linguine", serves: 2, minutes: 20, wantToCook: true, tags: ["Italian", "dinner"], ingredients: [
     ing("200 g linguine", "linguine", 1, { partial: true, uses: 200 }), ing("1 tin sardines", "sardines"), ing("1 lemon", "lemons"), ing("1 small bunch parsley", "parsley"),
     ing("1 pinch chilli flakes", "chilli", 1, { partial: true }), ing("2 tbsp olive oil", "oil", 1, { partial: true })],
