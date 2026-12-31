@@ -84,11 +84,13 @@ Each recipe records:
 - Items with no price aren't in the total. The list says how many there are, so I know the figure is short.
 - A price can be marked as an estimate. Claude marks the prices it guesses; a price I set myself, in either app, clears the mark.
 - When any item on the list has no price or an estimated price, the total shows as approximate.
+- When I tick off an item that has no price, the mobile app asks what it cost (decided 31 Dec 2026). If it has no aisle in that store either, one sheet asks for both. An estimate counts as a price. I can skip it, and it asks again next time; a setting turns it off. Got all asks for all the missing prices in one list. The price is kept on the item and counts in what I spent on that shop.
 
 **Syncing**
 - There's no manual sync anywhere (decided 20 Nov 2026). Changes go through by themselves.
 - The desktop app picks up Claude's changes by itself within a few seconds, with a short note saying what Claude changed. It also syncs when I come back to it.
 - On the phone, a check-off updates stock straight away, and so does anything I do in the Pantry section. Each change is saved on the phone and sent to the pantry by itself shortly after, whenever there's signal. With no signal it waits on the phone and goes as soon as signal returns. The phone also picks up changes from the desktop app and Claude by itself.
+- On an item's sheet in the mobile app I set how many I've got and press Got it (decided 31 Dec 2026). It starts at the amount on the list. If I got fewer, the rest stay on the list; if I got more, they all go into stock and the minimum doesn't change.
 - Ticked items stay on the phone's list, struck through, until I start a new list, so I can see what I've got during a shop.
 - When the phone has changes waiting and no signal, it says so. Signing out with changes waiting warns me first.
 - If the same item has changed in two places since the last sync (for example, I changed it in the admin app while I was out shopping), the app asks me which change to keep.

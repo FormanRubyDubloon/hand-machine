@@ -4,7 +4,7 @@ import {
   aisleKey, cap, DEFAULT_AISLES, guessPlace, ingredientName, withAisle, isBulk, isListedItem, isStaple, needOf, normalise, openUnit, recipeInfo, withStock,
   type AisleValue, type Category, type Item, type Items, type Location, type Recipe, type Store,
 } from "../../../prototypes/pantry-app/src/model"
-import type { PhoneState, Shop } from "../data/state"
+import type { PhoneState, Shop, ShopRow } from "../data/state"
 import { bought, refreshShop, unbought } from "./list"
 import { forgetPlaces } from "./places"
 import { keepShopAt, oneStore, pickedStore } from "./shop-at"
@@ -54,21 +54,32 @@ export function tickOne(s: PhoneState, id: string): PhoneState {
   return { ...s, shop: { ...shop, rows: { ...shop.rows, [id]: { ...row, got: row.got + 1 } } }, items: { ...s.items, [id]: bought(item, 1) } }
 }
 
-/** Ticks off everything left on a row. */
-export function tickAll(s: PhoneState, id: string): PhoneState {
+/**
+ * Got it on the item sheet (Isaac, 31 Dec 2026): makes what you've got of a row `n` in all. Fewer than it needs leaves the
+ * rest on the list. More than it needs all goes into stock, and leaves the minimum and the list entries as they were;
+ * the row remembers what it needed (`needed`), for Undo.
+ */
+export function tickTo(s: PhoneState, id: string, n: number): PhoneState {
   const shop = refreshShop(s.shop, s.items)
   const row = shop.rows[id]
   const item = s.items[id]
-  if (!row || !item || row.got >= row.need) return { ...s, shop }
-  return { ...s, shop: { ...shop, rows: { ...shop.rows, [id]: { ...row, got: row.need } } }, items: { ...s.items, [id]: bought(item, row.need - row.got) } }
+  if (!row || !item || n <= row.got) return { ...s, shop }
+  const over = n > row.need ? { need: n, needed: row.needed ?? row.need } : {}
+  return { ...s, shop: { ...shop, rows: { ...shop.rows, [id]: { ...row, ...over, got: n } } }, items: { ...s.items, [id]: bought(item, n - row.got) } }
 }
+
+/** Ticks off everything left on a row. */
+export const tickAll = (s: PhoneState, id: string): PhoneState => tickTo(s, id, refreshShop(s.shop, s.items).rows[id]?.need ?? 0)
+
+/** A row with its ticks taken back to `got`, needing what it did before you got more than that. */
+const backTo = ({ needed, ...row }: ShopRow, got: number): ShopRow => ({ ...row, need: needed ?? row.need, got })
 
 /** Un-ticks a whole row: what was ticked comes off stock again, and it's back on the list as it was. */
 export function untick(s: PhoneState, id: string): PhoneState {
   const row = s.shop?.rows[id]
   const item = s.items[id]
   if (!s.shop || !row || !item || row.got === 0) return s
-  return { ...s, shop: { ...s.shop, rows: { ...s.shop.rows, [id]: { ...row, got: 0 } } }, items: { ...s.items, [id]: unbought(item, row.got, row.entries, row.review, row.boughtAt) } }
+  return { ...s, shop: { ...s.shop, rows: { ...s.shop.rows, [id]: backTo(row, 0) } }, items: { ...s.items, [id]: unbought(item, row.got, row.entries, row.review, row.boughtAt) } }
 }
 
 /**
@@ -98,22 +109,7 @@ export function restoreTicks(s: PhoneState, id: string, got: number): PhoneState
   if (!s.shop || !row || !item || got >= row.got) return s
   const back = row.got - got
   const restored = got === 0 ? unbought(item, back, row.entries, row.review, row.boughtAt) : normalise({ ...item, inStock: Math.max(0, item.inStock - back), useBy: (item.useBy ?? []).slice(0, Math.max(0, (item.useBy ?? []).length - back)), editedAt: now() })
-  return { ...s, shop: { ...s.shop, rows: { ...s.shop.rows, [id]: { ...row, got } } }, items: { ...s.items, [id]: restored } }
-}
-
-/** How many to get. A Staple below its minimum raises or lowers its minimum, like Collca on the web; anything else changes its list entry. */
-export function setToGet(s: PhoneState, id: string, qty: number): PhoneState {
-  const i = s.items[id]
-  if (!i || qty < 1) return s
-  const delta = qty - needOf(i)
-  if (!delta) return s
-  const next = edit(s, id, (x) => {
-    const [first, ...rest] = x.entries ?? []
-    if (first && (!isStaple(x) || needOf(x) === (x.entries ?? []).reduce((n, e) => n + e.qty, 0))) return { ...x, entries: [{ ...first, qty: Math.max(1, first.qty + delta) }, ...rest] }
-    if (!isStaple(x)) return { ...x, entries: [{ source: { kind: "hand" }, qty, at: now() }] }
-    return { ...x, target: Math.max(1, x.target + delta) }
-  })
-  return withShopRow(next, id)
+  return { ...s, shop: { ...s.shop, rows: { ...s.shop.rows, [id]: backTo(row, got) } }, items: { ...s.items, [id]: restored } }
 }
 
 /** After the amount changes, the shop row follows (keeping what's been ticked). */

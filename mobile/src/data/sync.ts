@@ -5,10 +5,11 @@
 // Categories, stores and recipes use the desktop app's own three-way merges (prototypes/pantry-app/src/sync.ts),
 // so the phone and Collca on the web agree on what a change is. Items use a field-by-field merge
 // (src/logic/merge.ts), so a real clash can be put to you instead of the later edit quietly winning.
-import { fetchRemote, writeHistory, writeRemote, type HistoryRow } from "../../../prototypes/shared/src/pantry-remote"
+import { fetchRemote, writeFacts, writeHistory, writeRemote, type HistoryRow } from "../../../prototypes/shared/src/pantry-remote"
 import { syncCategories, syncRecipes, syncStores } from "../../../prototypes/pantry-app/src/sync"
 import { normalise } from "../../../prototypes/pantry-app/src/model"
 import { mergeFields, mergeItems } from "../logic/merge"
+import type { EntryFacts } from "../logic/prices"
 import { keepShopAt } from "../logic/shop-at"
 import type { Conflict, HistoryEntry, Items, PhoneState, Synced } from "./state"
 
@@ -18,6 +19,8 @@ export type SyncOutcome = {
   synced: Synced
   /** History entries that went up. */
   sentHistory: string[]
+  /** Prices given after their tick had gone up, sent this time. */
+  sentFixes: EntryFacts[]
   pulled: number
   pushed: number
 }
@@ -55,12 +58,16 @@ export async function runSync(s: PhoneState): Promise<SyncOutcome> {
 
   // The phone's changes go to Collca's History, marked "phone", so they can be undone there today.
   await writeHistory(s.outbox.map(toRow))
+  // Only the facts of these: the rest of the entry may have changed since (undone on the web).
+  const sentFixes = s.factFixes ?? []
+  for (const f of sentFixes) await writeFacts(f.id, f.facts)
 
   const synced: Synced = { items: syncedItems, categories: cats.categories, stores: stores.stores, recipes: recipes.recipes }
   return {
     next: { items, categories: cats.categories, stores: stores.stores, recipes: recipes.recipes, conflicts: merge.conflicts },
     synced,
     sentHistory: s.outbox.map((h) => h.id),
+    sentFixes,
     pulled: merge.pulled + cats.pulled + stores.pulled + recipes.pulled,
     pushed: merge.push.length + merge.remove.length + cats.pushed + stores.pushed + recipes.pushed,
   }
@@ -123,6 +130,7 @@ export function applySync(current: PhoneState, sent: PhoneState, o: SyncOutcome)
     items, categories, stores, recipes, conflicts, shopAt,
     synced: o.synced,
     outbox: current.outbox.filter((h) => !sentIds.has(h.id) || print(h) !== print(sentEntry[h.id])),
+    factFixes: current.factFixes?.filter((f) => !o.sentFixes.some((x) => print(x) === print(f))),
     syncedAt: new Date().toISOString(),
   }
 }

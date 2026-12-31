@@ -3,7 +3,7 @@ import type { Item, PhoneState } from "../src/data/state"
 import { emptyState } from "../src/data/state"
 
 // Supabase as a plain object: what it holds, and what got written.
-const db = vi.hoisted(() => ({ items: {} as Record<string, unknown>, written: [] as unknown[], history: [] as unknown[] }))
+const db = vi.hoisted(() => ({ items: {} as Record<string, unknown>, written: [] as unknown[], history: [] as unknown[], facts: [] as unknown[] }))
 
 vi.mock("../../prototypes/shared/src/pantry-remote", () => ({
   fetchRemote: async () => ({ items: JSON.parse(JSON.stringify(db.items)), categories: new Set(["dairy"]) }),
@@ -12,6 +12,7 @@ vi.mock("../../prototypes/shared/src/pantry-remote", () => ({
     return Object.fromEntries(push.map((i) => [i.id, i]))
   },
   writeHistory: async (rows: unknown[]) => void db.history.push(...rows),
+  writeFacts: async (id: string, facts: unknown) => void db.facts.push({ id, facts }),
 }))
 vi.mock("../../prototypes/pantry-app/src/sync", () => ({
   syncCategories: async (local: unknown[]) => ({ categories: local, remove: [], pushed: 0, pulled: 0 }),
@@ -28,6 +29,7 @@ beforeEach(() => {
   db.items = {}
   db.written = []
   db.history = []
+  db.facts = []
 })
 
 describe("sync", () => {
@@ -60,6 +62,19 @@ describe("sync", () => {
     const after = applySync(later, s, outcome)
     expect(after.outbox.map((h) => h.facts)).toEqual([got(2).facts])
     expect(applySync(after, after, await runSync(after)).outbox).toEqual([])
+  })
+
+  it("sends a price given after its tick had synced once, as that entry's facts alone", async () => {
+    db.items = { eggs: egg() }
+    const fix = { id: "h1", facts: [{ kind: "bought" as const, itemId: "eggs", qty: 2, pence: 60 }] }
+    const s = phone({ items: { eggs: egg() }, factFixes: [fix] })
+    const outcome = await runSync(s)
+    expect(db.facts).toEqual([fix])
+    expect(db.history).toEqual([])
+    expect(applySync(s, s, outcome).factFixes).toEqual([])
+    // Changed again (Undo) while it was sending: that one still goes.
+    const undone = { id: "h1", facts: [{ kind: "bought" as const, itemId: "eggs", qty: 2 }] }
+    expect(applySync({ ...s, factFixes: [undone] }, s, outcome).factFixes).toEqual([undone])
   })
 
   it("a clash waits: the phone keeps its value, nothing is sent, and the next sync still asks", async () => {

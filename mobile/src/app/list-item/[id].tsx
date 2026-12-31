@@ -1,5 +1,5 @@
 // The item sheet (full screen, always dark), Isaac's design of 27 Nov 2026: the aisle and tags, the name, a panel with
-// how many to get (− and +) over a Got all pill, Skip and Edit (to the item in the Pantry tab), and Remove from
+// how many you've got (− and +) over a Got it pill, Skip and Edit (to the item in the Pantry tab), and Remove from
 // list. Stock, minimum, note and aisle field went; the item's pantry page has them.
 import { router, useLocalSearchParams } from "expo-router"
 import { Check, Minus, PenLine, Plus, SkipForward, Undo2 } from "lucide-react-native"
@@ -9,8 +9,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { aisleTitle, itemAisle, tagsOf } from "../../../../prototypes/pantry-app/src/model"
 import { useStore } from "../../data/store"
 import { useWhere } from "../../data/where"
-import { removeFromList, removeQuestion, restoreTicks, setToGet, skip, tickAll, untick } from "../../logic/actions"
+import { removeFromList, removeQuestion, restoreTicks, skip, tickTo, untick } from "../../logic/actions"
 import { asksForAisle, gotPopupText, rowsOf } from "../../logic/list"
+import { asksForPrice } from "../../logic/prices"
 import { oneStore } from "../../logic/shop-at"
 import { Button, Press } from "../../ui/kit"
 import { font, radius, useColours } from "../../ui/theme"
@@ -24,6 +25,9 @@ export default function ListItemSheet() {
   const row = rowsOf(state).find((r) => r.id === id)
   const item = state.items[id]
   const [asking, setAsking] = React.useState(false)
+  // How many you've got, as set with − and +. Nothing is saved until Got it (Isaac, 31 Dec 2026; before, − and +
+  // changed the amount on the list straight away, which raised or lowered a Staple's minimum).
+  const [picked, setPicked] = React.useState<number>()
 
   if (!item || !row) {
     return (
@@ -43,10 +47,8 @@ export default function ListItemSheet() {
 
   const close = () => router.back()
   const minToGet = Math.max(1, row.got + 1)
-  const setNeed = (n: number) => {
-    if (n < minToGet) return
-    change((s) => setToGet(s, id, n - row.got), { title: `${item.name} on the list: ${n}`, key: `toget:${id}` })
-  }
+  // It starts at everything it needs. In all, so with 1 of 3 already ticked it starts at 3 and goes no lower than 2.
+  const amount = row.done ? row.need : Math.max(minToGet, picked ?? row.need)
   // To the item in the Pantry tab, for anything this sheet doesn't change (location, use-by, notes, store).
   const editInPantry = () => {
     router.back()
@@ -58,22 +60,23 @@ export default function ListItemSheet() {
     router.back()
     say(`Skipped ${item.name.toLowerCase()}`, () => local((s) => skip(s, id, false)), "skip")
   }
-  const gotAll = () => {
+  const gotIt = () => {
     if (row.done) {
+      setPicked(undefined)
       change((s) => untick(s, id), { title: `Took ${item.name.toLowerCase()} off what you got`, key: `shop:${id}` })
       return
     }
     const before = row.got
     place.ticked()
-    change((s) => tickAll(s, id), { title: `Got ${item.name.toLowerCase()} on the phone`, key: `shop:${id}` })
-    // No aisle here yet: ask, as ticking it on the list does (Isaac's change, 24 Nov 2026). The aisle sheet takes this
+    change((s) => tickTo(s, id, amount), { title: `Got ${item.name.toLowerCase()} on the phone`, key: `shop:${id}` })
+    // No aisle here yet, or no price: ask, as ticking it on the list does (Isaac's change, 24 Nov 2026). The aisle sheet takes this
     // one's place and has its own Undo for the tick-off, so there's no toast.
-    if (asksForAisle(state, item)) {
+    if (asksForAisle(state, item) || asksForPrice(state, item)) {
       router.replace({ pathname: "/aisle", params: { id, from: "tick", got: String(before) } })
       return
     }
     router.back()
-    say(gotPopupText(row), () => change((s) => restoreTicks(s, id, before), { title: `Took ${item.name.toLowerCase()} off what you got`, key: `shop:${id}` }), "got")
+    say(gotPopupText(row, amount), () => change((s) => restoreTicks(s, id, before), { title: `Took ${item.name.toLowerCase()} off what you got`, key: `shop:${id}` }), "got")
   }
 
   return (
@@ -86,27 +89,27 @@ export default function ListItemSheet() {
       </View>
       <Text accessibilityRole="header" style={{ marginTop: 24, marginHorizontal: 20, textAlign: "center", fontFamily: font.serif, fontWeight: "700", fontSize: 38, lineHeight: 42, color: focus.ink }}>{item.name}</Text>
 
-      {/* How many to get, then Got all, in one panel (Isaac's design, 27 Nov 2026). */}
+      {/* How many you've got, then Got it, in one panel (Isaac's design, 27 Nov 2026). */}
       <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: 20 }}>
         <View style={{ backgroundColor: focus.field, borderRadius: 40, paddingHorizontal: 20, paddingTop: 28, paddingBottom: 20, gap: 12 }}>
           <Text style={{ textAlign: "center", fontFamily: font.semibold, fontSize: 13, letterSpacing: 1.2, textTransform: "uppercase", color: focus.label }}>In the basket</Text>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 }}>
-            <Round label="One fewer in the basket" disabled={row.need <= minToGet} onPress={() => setNeed(row.need - 1)}>
+            <Round label="One fewer in the basket" disabled={row.done || amount <= minToGet} onPress={() => setPicked(amount - 1)}>
               <Minus size={24} color={focus.ink} />
             </Round>
-            <Text accessibilityLabel={`${row.need} in the basket`} accessibilityLiveRegion="polite" style={{ fontFamily: font.serif, fontWeight: "700", fontSize: 52, lineHeight: 60, color: focus.ink }}>{row.need}</Text>
-            <Round label="One more in the basket" onPress={() => setNeed(row.need + 1)}>
+            <Text accessibilityLabel={`${amount} in the basket`} accessibilityLiveRegion="polite" style={{ fontFamily: font.serif, fontWeight: "700", fontSize: 52, lineHeight: 60, color: focus.ink }}>{amount}</Text>
+            <Round label="One more in the basket" disabled={row.done} onPress={() => setPicked(amount + 1)}>
               <Plus size={24} color={focus.ink} />
             </Round>
           </View>
           <Press
-            onPress={gotAll}
+            onPress={gotIt}
             tint={focus.press}
-            accessibilityLabel={row.done ? `Not got ${item.name}` : `Got all ${row.need}`}
+            accessibilityLabel={row.done ? `Not got ${item.name}` : `Got it: ${amount} in the basket`}
             style={{ marginTop: 12, minHeight: 76, borderRadius: 38, borderWidth: 2, borderColor: focus.gold, backgroundColor: row.done ? "transparent" : focus.gold, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 }}
           >
             {row.done ? <Undo2 size={24} color={focus.gold} strokeWidth={2.5} /> : <Check size={26} color={focus.onGold} strokeWidth={3} />}
-            <Text style={{ fontFamily: font.semibold, fontSize: 18, letterSpacing: 1, textTransform: "uppercase", color: row.done ? focus.gold : focus.onGold }}>{row.done ? "Not got it" : "Got all"}</Text>
+            <Text style={{ fontFamily: font.semibold, fontSize: 18, letterSpacing: 1, textTransform: "uppercase", color: row.done ? focus.gold : focus.onGold }}>{row.done ? "Not got it" : "Got it"}</Text>
           </Press>
         </View>
       </View>

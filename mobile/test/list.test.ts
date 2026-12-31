@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { demoState } from "../src/data/demo"
-import { clearShop, removeFromList, removeQuestion, restoreAll, restoreTicks, skip, tickAll, tickRows, tickOne, untick, addNew, setToGet } from "../src/logic/actions"
+import { clearShop, removeFromList, removeQuestion, restoreAll, restoreTicks, skip, tickAll, tickRows, tickOne, tickTo, untick, addNew } from "../src/logic/actions"
 import { filtersOn, leftOf, matchesFilter, NO_FILTER, refreshShop, rowsOf, shopGroups, shownRows, tickedText, gotPopupText, whereNext, type Row } from "../src/logic/list"
 import type { PhoneState } from "../src/data/state"
 
@@ -87,9 +87,28 @@ describe("the list", () => {
     expect(rowsOf({ ...s, shop: refreshShop(s.shop, s.items) }).find((r) => r.id === "eggs")).toBeUndefined()
   })
 
-  it("To get changes the amount", () => {
-    const s = setToGet(start(), "sardines", 3)
-    expect(rowsOf(s).find((r) => r.id === "sardines")!.need).toBe(3)
+  // Eggs: 4 in stock, minimum 6, so 2 to get.
+  const eggs = (s: ReturnType<typeof start>) => rowsOf({ ...s, shop: refreshShop(s.shop, s.items) }).find((r) => r.id === "eggs")!
+
+  it("Got it with fewer than it needs leaves the rest on the list", () => {
+    const s = tickTo(start(), "eggs", 1)
+    expect(eggs(s)).toMatchObject({ got: 1, left: 1, done: false })
+    expect(s.items.eggs.inStock).toBe(5)
+    expect(eggs(tickTo(s, "eggs", 2))).toMatchObject({ got: 2, done: true })
+  })
+
+  it("Got it with more than it needs puts them all in stock and leaves the minimum alone", () => {
+    const s = tickTo(start(), "eggs", 5)
+    expect(eggs(s)).toMatchObject({ need: 5, got: 5, done: true })
+    expect(s.items.eggs).toMatchObject({ inStock: 9, target: 6 })
+    for (const back of [untick(s, "eggs"), restoreTicks(s, "eggs", 0)]) {
+      expect(back.items.eggs.inStock).toBe(4)
+      expect(eggs(back)).toMatchObject({ need: 2, got: 0 })
+    }
+    // Undo to one already ticked: one still to get, not four.
+    const more = restoreTicks(tickTo(tickTo(start(), "eggs", 1), "eggs", 5), "eggs", 1)
+    expect(eggs(more)).toMatchObject({ need: 2, got: 1, left: 1 })
+    expect(more.items.eggs.inStock).toBe(5)
   })
 
   it("a store with no aisle numbers lists everything A to Z under one heading", () => {
@@ -119,6 +138,9 @@ describe("the toast after a tick", () => {
     expect(gotPopupText(row({ name: "Bin bags" }, 2))).toBe("Got 2 bin bags")
     expect(gotPopupText(row({}, 1))).toBe("Got eggs")
     expect(gotPopupText(row({ name: "Flour", unit: ["bag", "bags"] }, 3))).toBe("Got 3 bags of flour")
+    expect(gotPopupText(row({ name: "Flour", unit: ["bag", "bags"] }, 3), 1)).toBe("Got 1 bag of flour, 2 to get")
+    expect(gotPopupText(row({ name: "Bin bags" }, 3), 1)).toBe("Bin bags: got 1, 2 to get")
+    expect(gotPopupText(row({}, 1), 3)).toBe("Got 3 eggs")
   })
 })
 
