@@ -215,34 +215,28 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
       </FilterSidebar>
 
       <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-7">
-        {/* The total and Add to list sit here, lined up on the right; the panel on the right went (Isaac, 31 Dec 2026). */}
+        {/* The total sits here; the panel on the right and the header's Add to list went (Isaac, 31 Dec 2026). The Add to list panel still opens from an empty list. */}
         <PageTitle
           title="Shopping list"
           subtitle={<span className="block max-w-[52ch]">{allRows.length ? `${plural(shown.length, "item")} ${forText}, ${orderText}.${hiddenText}` : "Nothing to buy right now."}</span>}
         >
           {allRows.length > 0 && (
-            <div className="ml-auto flex items-end gap-6 text-right">
-              <div className="flex flex-col items-end gap-1">
-                <span className="flex items-center gap-1.5">
-                  {total.approximate && (
-                    <EstimateMark className="mr-0" tip={`Approximate: ${[total.estimated ? "includes estimated prices" : "", total.unpriced ? "items without a price aren't counted" : ""].filter(Boolean).join(", and ")}`} />
-                  )}
-                  <Eyebrow>{["Estimated total", ...filterNames].join(" · ")}</Eyebrow>
-                </span>
-                <span className="text-3xl leading-none font-semibold tabular-nums">{money(total.pence)}</span>
-                <span className="text-xs text-muted-foreground">
-                  {[
-                    plural(shown.length, "item"),
-                    total.unpriced ? `${total.unpriced} without a price, not counted` : "",
-                    total.estimated ? plural(total.estimated, "estimated price") : "",
-                    !total.approximate ? "prices from your pantry" : "",
-                  ].filter(Boolean).join(" · ")}
-                </span>
-              </div>
-              <Button variant="outline" className="border-primary" onClick={() => navigate({ name: "list", add: true })}>
-                <PlusIcon />
-                Add to list
-              </Button>
+            <div className="ml-auto flex flex-col items-end gap-1 text-right">
+              <span className="flex items-center gap-1.5">
+                {total.approximate && (
+                  <EstimateMark className="mr-0" tip={`Approximate: ${[total.estimated ? "includes estimated prices" : "", total.unpriced ? "items without a price aren't counted" : ""].filter(Boolean).join(", and ")}`} />
+                )}
+                <Eyebrow>{["Estimated total", ...filterNames].join(" · ")}</Eyebrow>
+              </span>
+              <span className="text-3xl leading-none font-semibold tabular-nums">{money(total.pence)}</span>
+              <span className="text-xs text-muted-foreground">
+                {[
+                  plural(shown.length, "item"),
+                  total.unpriced ? `${total.unpriced} without a price, not counted` : "",
+                  total.estimated ? plural(total.estimated, "estimated price") : "",
+                  !total.approximate ? "prices from your pantry" : "",
+                ].filter(Boolean).join(" · ")}
+              </span>
             </div>
           )}
         </PageTitle>

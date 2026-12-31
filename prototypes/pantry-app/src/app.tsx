@@ -102,7 +102,7 @@ function Header({ route, online }: { route: Route; online: boolean }) {
         >
           <SettingsIcon className="size-4.5" />
         </Button>
-        {/* Not on the shopping list, where Add to list is the one to use (Isaac, 31 Dec 2026). */}
+        {/* Not on the shopping list (Isaac, 31 Dec 2026). */}
         {route.name !== "list" && (
           <Button data-tour="add-item" onClick={() => navigate({ name: "pantry", item: "new" })}>
             <PlusIcon />
