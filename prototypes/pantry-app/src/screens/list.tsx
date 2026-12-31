@@ -1,14 +1,14 @@
 // LIST-01 (the list in aisle order), LIST-05 (add to list) and LIST-06 (nothing to buy).
 // The same list the phone shows. Changes here reach the phone at its next sync.
 import * as React from "react"
-import { CheckIcon, PlusIcon, SearchIcon, SmartphoneIcon, XIcon } from "lucide-react"
+import { CheckIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
   aisleKey, aisleLabel, aisleTitle, cap, compareAisles, containsText, fullOf, haveText, inStockText, isBulk, isStaple, isToday, itemAisle, listRows, listTotal, locationLabel,
-  money, namesOf, needOf, plural, stockOf, storeAisles, tagsOf, timeText, shortDate, unitWord, type AisleValue, type ListRow, type Reason,
+  money, namesOf, needOf, plural, stockOf, storeAisles, tagsOf, timeText, unitWord, type AisleValue, type ListRow, type Reason,
 } from "../model"
 import { navigate, type Route } from "../router"
 import { usePantry } from "../state"
@@ -132,7 +132,7 @@ function matches(r: ListRow, f: Filters, skip?: keyof Filters) {
 const storesText = (stores: { name: string }[], join: string) => (stores.length > 2 ? `${stores.length} stores` : stores.map((s) => s.name).join(` ${join} `))
 
 export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> }) {
-  const { items, db, actions, phoneSyncedAt } = usePantry()
+  const { items, db, actions } = usePantry()
   // The filters sit in a sidebar, as on the Pantry page (Isaac, 31 Dec 2026). The list opens on everything, all stores.
   const [f, setF] = React.useState<Filters>({ stores: [], group: null, stock: null, ordered: null })
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF({ ...f, [k]: v })
@@ -215,22 +215,14 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
       </FilterSidebar>
 
       <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-7">
-        {/* The total and Add to list sit here; the panel on the right went (Isaac, 31 Dec 2026). */}
+        {/* The total and Add to list sit here, lined up on the right; the panel on the right went (Isaac, 31 Dec 2026). */}
         <PageTitle
           title="Shopping list"
-          subtitle={
-            <span className="flex max-w-[56ch] flex-col gap-1.5">
-              <span>{allRows.length ? `${plural(shown.length, "item")} ${forText}, ${orderText}.${hiddenText}` : "Nothing to buy right now."}</span>
-              <span className="flex gap-1.5">
-                <SmartphoneIcon className="mt-0.5 size-3.5 shrink-0" />
-                On your phone, last synced {isToday(phoneSyncedAt) ? "today" : shortDate(phoneSyncedAt)}, {timeText(phoneSyncedAt)}. Changes here reach it at its next sync.
-              </span>
-            </span>
-          }
+          subtitle={<span className="block max-w-[52ch]">{allRows.length ? `${plural(shown.length, "item")} ${forText}, ${orderText}.${hiddenText}` : "Nothing to buy right now."}</span>}
         >
           {allRows.length > 0 && (
-            <div className="flex items-end gap-8">
-              <div className="flex max-w-64 flex-col gap-1">
+            <div className="ml-auto flex items-end gap-6 text-right">
+              <div className="flex flex-col items-end gap-1">
                 <span className="flex items-center gap-1.5">
                   {total.approximate && (
                     <EstimateMark className="mr-0" tip={`Approximate: ${[total.estimated ? "includes estimated prices" : "", total.unpriced ? "items without a price aren't counted" : ""].filter(Boolean).join(", and ")}`} />
