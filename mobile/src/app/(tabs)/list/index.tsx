@@ -226,7 +226,7 @@ export default function ListScreen() {
           onPress: () => {
             lastTick.current = null
             run.current = null
-            change(undo.restore, { title: `Took ${undo.name.toLowerCase()} off what you got`, key: undo.ids.length === 1 ? `shop:${undo.ids[0]}` : undefined })
+            change(undo.restore, { title: `Took ${undo.name.toLowerCase()} off what you got`, key: undo.ids.length === 1 ? `shop:${undo.ids[0]}` : undefined, counts: { as: "shop" } })
           },
         } : undefined}
         offline={offline}

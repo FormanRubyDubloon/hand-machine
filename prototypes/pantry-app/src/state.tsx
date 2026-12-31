@@ -28,7 +28,7 @@ const byId = <T extends { id: string }>(list: T[]) => Object.fromEntries(list.ma
 // No demo history: it described demo items that no longer exist.
 const seedHistory = (): HistoryEntry[] => []
 
-function seedDb(items: Items): Db {
+function seedDb(): Db {
   return {
     categories: seedCategories,
     stores: seedStores.map((s) => fillAisles(s, seedCategories)),
@@ -39,7 +39,6 @@ function seedDb(items: Items): Db {
     email: "you@example.com",
     defaultStoreId: "sainsburys",
     claudeConnected: true,
-    seenItems: items,
   }
 }
 
@@ -77,42 +76,12 @@ function putBack(s: S, snap: Snapshot): { items: Items; recipes: Recipe[] } {
   return { items, recipes }
 }
 
-// ---------- phone syncs ----------
-
-/** A History entry for what the phone changed, or null if nothing did. */
-function phoneSyncEntry(before: Items, after: Items, when = new Date().toISOString()): HistoryEntry | null {
-  const bought: string[] = []
-  const changed: string[] = []
-  const undo: Snapshot = { items: {} }
-  for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    const b = before[id]
-    const a = after[id]
-    if (JSON.stringify(b) === JSON.stringify(a)) continue
-    undo.items![id] = b ?? null
-    if (a && b && a.inStock > b.inStock) bought.push(id)
-    else changed.push(id)
-  }
-  const ids = [...bought, ...changed]
-  if (!ids.length) return null
-  const names = bought.map((id) => after[id].name)
-  return {
-    id: uid("h"), at: when, who: "phone", title: "Synced a shop",
-    detail: bought.length ? `${plural(bought.length, "item")} bought: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}` : `${plural(ids.length, "change")}`,
-    itemIds: ids, undo,
-  }
-}
+// ---------- the copy in this browser ----------
 
 function load(): S {
   const stored = readJson<Items>(ITEMS_KEY)
   const items = normaliseAll(stored ?? seedPantryItems())
-  const saved = readJson<Partial<Db>>(DB_KEY)
-  const db: Db = { ...seedDb(items), ...saved } as Db
-  // The phone may have synced while this app was closed.
-  if (saved?.seenItems && stored) {
-    const entry = phoneSyncEntry(normaliseAll(saved.seenItems), items)
-    if (entry) db.history = [entry, ...db.history]
-  }
-  return { db, items }
+  return { db: { ...seedDb(), ...readJson<Partial<Db>>(DB_KEY) }, items }
 }
 
 function readPhoneSync(): string {
@@ -199,33 +168,37 @@ function usePantryState() {
     ref.current = state
   }, [state])
 
-  // Persist. The items go where the phone reads them.
+  // What this tab last took from another one. It's already saved, so it isn't written back.
+  const adopted = React.useRef<S | null>(null)
+
+  // Persist, for this tab's next visit and for any other tab.
   React.useEffect(() => {
+    if (state === adopted.current) return
     writeJson(ITEMS_KEY, state.items)
-    writeJson(DB_KEY, { ...state.db, seenItems: state.items })
+    writeJson(DB_KEY, state.db)
   }, [state])
 
-  // Another tab changed the data: the phone synced, or another pantry tab saved.
+  // Collca open in another tab saved a change: take it as it is. No History entry (the other tab made its own) and
+  // no saving it again: until 31 Dec 2026 each tab answered the other's save with one of its own, for ever, filling
+  // History with "Synced a shop" and never pausing long enough to sync.
   React.useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
     const onStorage = (e: StorageEvent) => {
       if (e.key === PHONE_KEY) setPhoneSyncedAt(readPhoneSync())
-      if (e.key === ITEMS_KEY && e.newValue) {
-        const next = normaliseAll(JSON.parse(e.newValue) as Items)
-        const fromPantryTab = JSON.stringify(readJson<Db>(DB_KEY)?.seenItems) === e.newValue
-        setState((s) => {
-          if (fromPantryTab) return { db: { ...s.db, ...readJson<Db>(DB_KEY) }, items: next }
-          const entry = phoneSyncEntry(s.items, next)
-          if (entry) toast("Your phone synced", { description: entry.detail })
-          return { db: { ...s.db, history: entry ? [entry, ...s.db.history] : s.db.history }, items: next }
-        })
-      }
-      if (e.key === DB_KEY && e.newValue) {
-        const db = JSON.parse(e.newValue) as Db
-        setState((s) => ({ ...s, db: { ...s.db, stores: db.stores ?? s.db.stores } }))
-      }
+      if ((e.key !== ITEMS_KEY && e.key !== DB_KEY) || !e.newValue) return
+      // A save writes both keys, so wait for the second and read them together.
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (!readJson(ITEMS_KEY) || !readJson(DB_KEY)) return
+        adopted.current = load()
+        setState(adopted.current)
+      })
     }
     window.addEventListener("storage", onStorage)
-    return () => window.removeEventListener("storage", onStorage)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener("storage", onStorage)
+    }
   }, [])
 
   /** Applies a change and, with an entry, records it in History with an undo snapshot. Returns the entry id. */
@@ -889,7 +862,7 @@ function usePantryState() {
         }
       }
       const items = normaliseAll(seedPantryItems())
-      setState({ items, db: { ...seedDb(items), signedIn: keepSignedIn } })
+      setState({ items, db: { ...seedDb(), signedIn: keepSignedIn } })
       setPhoneSyncedAt(at(10, 2))
     },
     resolveConflicts(values: Record<string, number>) {

@@ -51,6 +51,17 @@ describe("sync", () => {
     expect(pendingCount(after)).toBe(0)
   })
 
+  it("keeps a History entry that a later tap joined while the sync ran, so its spend isn't lost", async () => {
+    db.items = { eggs: egg() }
+    const got = (qty: number) => ({ id: "h1", at: new Date().toISOString(), who: "phone" as const, title: "Got eggs", key: "shop:eggs", facts: [{ kind: "bought" as const, itemId: "eggs", qty, pence: qty * 50 }] })
+    const s = phone({ items: { eggs: egg({ inStock: 5 }) }, outbox: [got(1)] })
+    const outcome = await runSync(s)
+    const later = { ...s, items: { eggs: egg({ inStock: 6 }) }, outbox: [got(2)] }
+    const after = applySync(later, s, outcome)
+    expect(after.outbox.map((h) => h.facts)).toEqual([got(2).facts])
+    expect(applySync(after, after, await runSync(after)).outbox).toEqual([])
+  })
+
   it("a clash waits: the phone keeps its value, nothing is sent, and the next sync still asks", async () => {
     db.items = { eggs: egg({ inStock: 2 }) }
     const s = phone({ items: { eggs: egg({ inStock: 5 }) }, synced: { items: { eggs: egg() }, categories: [], stores: [], recipes: [] } })

@@ -139,6 +139,10 @@ export function insights(rows: FactRow[], items: Items, period: Period, now = ne
     .sort((a, b) => b[1].n - a[1].n || items[a[0]].name.localeCompare(items[b[0]].name))
     .map(([id, u]) => ({ itemId: id, text: paceText(items[id], u.qty / Math.max(1, (now.getTime() - Date.parse(u.first)) / DAY)) }))
 
+  // Things bought with no price, so not in the spend. By item, less any ticks taken back later.
+  const unpriced = new Map<string, number>()
+  for (const f of bought) if (f.pence === undefined) unpriced.set(f.itemId, (unpriced.get(f.itemId) ?? 0) + f.qty)
+
   const boughtPence = spend(bought)
   const thrownPence = sum(threw.map((f) => f.pence ?? 0))
   return {
@@ -147,7 +151,7 @@ export function insights(rows: FactRow[], items: Items, period: Period, now = ne
       pence: boughtPence,
       before: spend(all.filter((f): f is Bought => f.kind === "bought" && between(f.at, before, from))),
       estimated: bought.some((f) => f.estimate),
-      unpriced: bought.filter((f) => f.pence === undefined && f.qty > 0).length,
+      unpriced: [...unpriced.values()].filter((qty) => qty > 0).length,
     },
     shops: { count: shops.size, average: shops.size ? Math.round(sum([...shops.values()].map((s) => s.pence)) / shops.size) : 0, mostAt: [...storeShops].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null },
     cooked: { meals: cookedNow.length, recipes: recipesNow.size, first: [...recipesNow].filter((id) => between(firstCooked.get(id)!, from)).length },

@@ -62,7 +62,7 @@ export default function Add() {
     change((s) => {
       const made = addNew(s, name, category ?? "", qty, inAisle)
       return got ? gotNow(made.state, made.id, qty) : made.state
-    }, got ? { title: `Got ${qty} ${name} on the phone`, detail: "New · added to the pantry" } : { title: `Added ${name} to the shopping list`, detail: "New · not in the pantry yet" })
+    }, got ? { title: `Got ${qty} ${name} on the phone`, detail: "New · added to the pantry", counts: { as: "shop" } } : { title: `Added ${name} to the shopping list`, detail: "New · not in the pantry yet" })
     setQ("")
     reset()
     if (more) {
