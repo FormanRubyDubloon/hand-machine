@@ -167,21 +167,23 @@ export function insights(rows: FactRow[], items: Items, period: Period, now = ne
 
 // ---------- History's Spending tab (31 Dec 2026) ----------
 
-/** One thing bought on one day. `qty` below 0 is a tick taken back after the day it was bought. */
+/** One thing bought on one trip. `qty` below 0 is a tick taken back when what it was for can't be found. */
 export type SpendLine = {
   itemId: string
-  /** When it was last bought that day. */
-  at: string
   qty: number
   pence: number
-  /** The price of one, when every one that day cost the same. */
+  /** The price of one, when every one cost the same. */
   each?: number
   estimate: boolean
   /** How many had no price, so aren't in `pence`. */
   unpriced: number
 }
-export type SpendGroup = { storeId: string | null; pence: number; estimated: number; unpriced: number; lines: SpendLine[] }
-export type Spending = { pence: number; estimated: number; unpriced: number; stores: SpendGroup[] }
+/** Things bought at one store within a few hours. `storeId` is null when the store isn't known. */
+export type SpendTrip = { storeId: string | null; at: string; pence: number; estimated: number; unpriced: number; lines: SpendLine[] }
+export type Spending = { pence: number; estimated: number; unpriced: number; days: { day: string; trips: SpendTrip[] }[] }
+
+/** Something bought this long after the last thing from the same store starts a new trip. */
+export const TRIP_GAP_MS = 3 * 3_600_000
 
 /** Midnight on the 1st of the month of the first thing bought, or null when nothing has been. */
 export function firstSpendMonth(rows: FactRow[]): Date | null {
@@ -190,9 +192,10 @@ export function firstSpendMonth(rows: FactRow[]): Date | null {
 }
 
 /**
- * What was bought in a month, by store, dearest store first and newest line first; things with no known store come
- * last (`storeId` null). The store is the one recorded at the time, or the item's only store. The total is the same
- * as Insights' spend for that month. A tick taken back comes off the line it was on, or stays as a line of its own.
+ * What was bought in a month, by day, newest first (Isaac, 31 Dec 2026). Under a day, things from the same store
+ * within TRIP_GAP_MS of each other are one trip, with its lines in the order they were bought; a trip past midnight
+ * stays on the day it began. The store is the one recorded at the time, or the item's only store. The total is the
+ * same as Insights' spend for that month. A tick taken back comes off the line it was on.
  */
 export function spending(rows: FactRow[], items: Items, month: Date): Spending {
   const from = new Date(month.getFullYear(), month.getMonth(), 1)
@@ -200,21 +203,24 @@ export function spending(rows: FactRow[], items: Items, month: Date): Spending {
   const bought = factsIn(rows)
     .filter((f): f is Bought => f.kind === "bought" && between(f.at, from, to))
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-  type Line = SpendLine & { storeId: string | null; day: string; shops: Set<string>; rates: number[] }
-  const lines: Line[] = []
+  type Line = SpendLine & { day: string; shops: Set<string>; rates: number[] }
+  const trips: { storeId: string | null; at: string; last: number; lines: Line[] }[] = []
   for (const f of bought) {
     const where = items[f.itemId]?.where ?? []
     const storeId = f.storeId ?? (where.length === 1 ? where[0] : null)
+    const time = Date.parse(f.at)
     const day = new Date(f.at).toDateString()
-    const mine = lines.filter((l) => l.itemId === f.itemId)
-    let line = mine.find((l) => l.day === day && l.storeId === storeId)
     // Taken back: off the newest line it could have come from, even if the store picked has changed since.
-    if (f.qty < 0) line = mine.filter((l) => l.qty > 0 && (l.day === day || (!!f.shopId && l.shops.has(f.shopId)))).at(-1) ?? line
+    let line = f.qty < 0
+      ? trips.flatMap((t) => t.lines).filter((l) => l.itemId === f.itemId && l.qty > 0 && (l.day === day || (!!f.shopId && l.shops.has(f.shopId)))).at(-1)
+      : undefined
     if (!line) {
-      line = { itemId: f.itemId, storeId, day, at: f.at, qty: 0, pence: 0, estimate: false, unpriced: 0, shops: new Set(), rates: [] }
-      lines.push(line)
+      let trip = trips.filter((t) => t.storeId === storeId && time - t.last <= TRIP_GAP_MS).at(-1)
+      if (!trip) trips.push((trip = { storeId, at: f.at, last: time, lines: [] }))
+      trip.last = time
+      line = trip.lines.find((l) => l.itemId === f.itemId)
+      if (!line) trip.lines.push((line = { itemId: f.itemId, day, qty: 0, pence: 0, estimate: false, unpriced: 0, shops: new Set(), rates: [] }))
     }
-    if (f.qty > 0) line.at = f.at
     line.qty += f.qty
     if (f.shopId) line.shops.add(f.shopId)
     if (f.pence === undefined) line.unpriced += f.qty
@@ -224,20 +230,21 @@ export function spending(rows: FactRow[], items: Items, month: Date): Spending {
       if (f.estimate) line.estimate = true
     }
   }
-  const groups = new Map<string | null, SpendLine[]>()
-  // Bought and taken back leaves nothing to show. A price changed in between leaves pence, so that stays.
-  for (const { storeId, day: _day, shops: _shops, rates, ...l } of lines.filter((x) => x.qty !== 0 || x.pence !== 0)) {
-    const same = !l.unpriced && rates.length > 0 && rates.every((r) => Math.abs(r - rates[0]) < 1)
-    groups.set(storeId, [...(groups.get(storeId) ?? []), { ...l, unpriced: Math.max(0, l.unpriced), ...(same ? { each: Math.round(rates[0]) } : {}) }])
+  const days = new Map<string, SpendTrip[]>()
+  let [pence, estimated, unpriced] = [0, 0, 0]
+  for (const t of trips.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
+    // Bought and taken back leaves nothing to show. A price changed in between leaves pence, so that stays.
+    const lines = t.lines.filter((l) => l.qty !== 0 || l.pence !== 0).map(({ day: _day, shops: _shops, rates, ...l }): SpendLine => {
+      const same = !l.unpriced && rates.length > 0 && rates.every((r) => Math.abs(r - rates[0]) < 1)
+      return { ...l, unpriced: Math.max(0, l.unpriced), ...(same ? { each: Math.round(rates[0]) } : {}) }
+    })
+    if (!lines.length) continue
+    const trip = { storeId: t.storeId, at: t.at, pence: sum(lines.map((l) => l.pence)), estimated: lines.filter((l) => l.estimate).length, unpriced: lines.filter((l) => l.unpriced > 0).length, lines }
+    pence += trip.pence
+    estimated += trip.estimated
+    unpriced += trip.unpriced
+    const day = new Date(t.at).toDateString()
+    days.set(day, [...(days.get(day) ?? []), trip])
   }
-  const stores = [...groups]
-    .map(([storeId, ls]): SpendGroup => ({
-      storeId,
-      pence: sum(ls.map((l) => l.pence)),
-      estimated: ls.filter((l) => l.estimate).length,
-      unpriced: ls.filter((l) => l.unpriced > 0).length,
-      lines: ls.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
-    }))
-    .sort((a, b) => Number(a.storeId === null) - Number(b.storeId === null) || b.pence - a.pence)
-  return { pence: sum(stores.map((s) => s.pence)), estimated: sum(stores.map((s) => s.estimated)), unpriced: sum(stores.map((s) => s.unpriced)), stores }
+  return { pence, estimated, unpriced, days: [...days].map(([day, ts]) => ({ day, trips: ts })) }
 }

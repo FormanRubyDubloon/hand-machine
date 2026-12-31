@@ -111,41 +111,53 @@ describe("spending, for History's Spending tab", () => {
   const buy = (id: string, at: string, itemId: string, qty: number, pence?: number, more = {}): FactRow => ({ id, at, facts: [{ kind: "bought", itemId, qty, pence, ...more }] })
   const dec = new Date(2026, 11, 1)
 
-  it("groups by store, dearest first, with things of no known store last", () => {
+  it("lists days newest first, with a trip for each store, and matches Insights' total", () => {
     const rows = [
       buy("1", on(3), "eggs", 2, 300, { storeId: "sains", shopId: "a" }),
-      buy("2", on(10), "eggs", 1, 150, { storeId: "sains", shopId: "b" }),
-      buy("3", on(4), "milk", 1, 120, { estimate: true }), // no store recorded, but it has just one
-      buy("4", on(5), "eggs", 10, 1500), // two stores, so it isn't known
-      buy("5", on(5), "kelp", 1),
-      buy("6", on(30, 10, 10), "eggs", 1, 150, { storeId: "sains" }), // November
+      buy("2", on(3, 11), "milk", 1, 120, { estimate: true }), // no store recorded, but it has just one
+      buy("3", on(10), "eggs", 10, 1500), // two stores, so it isn't known
+      buy("4", on(10), "kelp", 1),
+      buy("5", on(30, 10, 10), "eggs", 1, 150, { storeId: "sains" }), // November
     ]
     const s = spending(rows, items, dec)
-    expect(s).toMatchObject({ pence: 2070, estimated: 1, unpriced: 1 })
-    expect(s.stores.map((g) => [g.storeId, g.pence])).toEqual([["sains", 450], ["lidl", 120], [null, 1500]])
-    expect(s.stores[0].lines).toMatchObject([{ qty: 1, pence: 150, each: 150 }, { qty: 2, pence: 300, each: 150 }])
+    expect(s).toMatchObject({ pence: 1920, estimated: 1, unpriced: 1 })
+    expect(s.days.map((d) => [new Date(d.day).getDate(), d.trips.map((t) => [t.storeId, t.pence])])).toEqual([[10, [[null, 1500]]], [3, [["lidl", 120], ["sains", 300]]]])
     expect(s.pence).toBe(insights(rows, items, "month", new Date(2026, 11, 31)).spent.pence)
     expect(firstSpendMonth(rows)).toEqual(new Date(2026, 10, 1))
   })
 
-  it("adds up taps on the same day, and takes back a tick from where it was bought", () => {
+  it("keeps things within three hours of the last in one trip, and starts another after that", () => {
+    const tesco = { storeId: "tesco" }
     const rows = [
-      buy("1", on(3, 10), "eggs", 1, 150, { storeId: "sains", shopId: "a" }),
-      buy("2", on(3, 11), "eggs", 2, 300, { storeId: "sains", shopId: "a" }),
-      buy("3", on(4, 9), "eggs", -1, -150, { shopId: "a" }), // next day, with no store picked by then
-      buy("4", on(3, 10), "milk", 1, 120, { shopId: "a" }),
-      buy("5", on(3, 11), "milk", -1, -120, { shopId: "a" }),
+      buy("1", on(3, 9), "eggs", 1, 150, tesco),
+      buy("2", on(3, 12), "eggs", 1, 150, tesco),
+      buy("3", on(3, 14), "kelp", 1, 200, tesco), // five hours after the first, two after the last
+      buy("4", on(3, 18), "eggs", 1, 150, tesco),
+      buy("5", on(4, 23), "eggs", 1, 150, tesco),
+      buy("6", on(5, 1), "kelp", 1, 200, tesco), // past midnight, same trip
     ]
     const s = spending(rows, items, dec)
-    expect(s.stores).toHaveLength(1)
-    expect(s.stores[0]).toMatchObject({ storeId: "sains", pence: 300, lines: [{ qty: 2, pence: 300, each: 150, at: on(3, 11) }] })
+    expect(s.days.map((d) => d.trips.map((t) => [t.at, t.pence]))).toEqual([[[on(4, 23), 350]], [[on(3, 18), 150], [on(3, 9), 500]]])
+    expect(s.days[1].trips[1].lines).toMatchObject([{ itemId: "eggs", qty: 2, each: 150 }, { itemId: "kelp", qty: 1 }])
+  })
+
+  it("takes back a tick from the trip it was bought on", () => {
+    const rows = [
+      buy("1", on(3, 10), "eggs", 3, 450, { storeId: "sains", shopId: "a" }),
+      buy("2", on(3, 10), "milk", 1, 120, { shopId: "a" }),
+      buy("3", on(3, 11), "milk", -1, -120, { shopId: "a" }),
+      buy("4", on(4, 9), "eggs", -1, -150, { shopId: "a" }), // next day, with no store picked by then
+    ]
+    const s = spending(rows, items, dec)
+    expect(s.days).toHaveLength(1)
+    expect(s.days[0].trips).toMatchObject([{ storeId: "sains", pence: 300, lines: [{ qty: 2, pence: 300, each: 150 }] }])
   })
 
   it("doesn't give a price each when they differed, and counts only the ones with no price", () => {
-    const rows = [buy("1", on(3, 10), "milk", 1, 120), buy("2", on(3, 11), "milk", 1, 140), buy("3", on(5), "kelp", 1), buy("4", on(5, 12), "kelp", 1, 200)]
-    const [lidl, unknown] = spending(rows, items, dec).stores
-    expect(lidl.lines[0]).toMatchObject({ qty: 2, pence: 260 })
-    expect(lidl.lines[0].each).toBeUndefined()
-    expect(unknown.lines[0]).toMatchObject({ qty: 2, pence: 200, unpriced: 1 })
+    const rows = [buy("1", on(3, 10), "milk", 1, 120), buy("2", on(3, 11), "milk", 1, 140), buy("3", on(2), "kelp", 1), buy("4", on(2, 12), "kelp", 1, 200)]
+    const [milk, kelp] = spending(rows, items, dec).days.map((d) => d.trips[0].lines[0])
+    expect(milk).toMatchObject({ qty: 2, pence: 260 })
+    expect(milk.each).toBeUndefined()
+    expect(kelp).toMatchObject({ qty: 2, pence: 200, unpriced: 1 })
   })
 })
