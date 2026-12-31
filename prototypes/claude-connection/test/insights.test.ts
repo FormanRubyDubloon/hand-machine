@@ -34,6 +34,14 @@ describe("factsOf", () => {
   })
 })
 
+describe("a tick-off of something new to the pantry", () => {
+  it("counts as bought, but stock set when adding an item doesn't", () => {
+    const after = { eggs: item({ price: undefined, inStock: 2 }) }
+    expect(factsOf({ eggs: null }, after, { as: "shop" })[0]).toMatchObject({ kind: "bought", qty: 2 })
+    expect(factsOf({ eggs: null }, after, { as: "stock" })).toEqual([])
+  })
+})
+
 describe("insights", () => {
   // Friday 27 November 2026, mid-afternoon.
   const now = new Date(2026, 10, 27, 15)
@@ -58,6 +66,12 @@ describe("insights", () => {
 
   it("adds up spend this month against last, and leaves out undone entries", () => {
     expect(i.spent).toEqual({ pence: 570, before: 120, estimated: true, unpriced: 0 })
+  })
+
+  it("counts things with no price once each, and not when they're taken back", () => {
+    const unpriced = (id: string, itemId: string, qty: number): FactRow => ({ id, at: at(10, 26), facts: [{ kind: "bought", itemId, qty }] })
+    const more = [...rows, unpriced("u1", "kelp", 1), unpriced("u2", "kelp", 1), unpriced("u3", "radish", 1), unpriced("u4", "radish", -1)]
+    expect(insights(more, items, "month", now).spent).toMatchObject({ pence: 570, unpriced: 1 })
   })
 
   it("counts shops and where most were", () => {

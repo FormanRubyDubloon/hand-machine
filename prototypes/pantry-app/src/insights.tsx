@@ -152,9 +152,12 @@ export function Insights({ period }: { period: Period }) {
   }
 
   const diff = i.spent.pence - i.spent.before
-  const spentSub = !i.spent.before
-    ? i.spent.unpriced ? `${plural(i.spent.unpriced, "thing")} without a price` : `Nothing counted for ${before(period)}`
+  // What has no price isn't in the figure, so say so, as the shopping list's total does.
+  const unpriced = i.spent.unpriced ? `${plural(i.spent.unpriced, "thing")} without a price, not counted` : null
+  const versus = !i.spent.before
+    ? unpriced ? null : `Nothing counted for ${before(period)}`
     : diff === 0 ? `The same as ${before(period)}` : `${pounds(Math.abs(diff))} ${diff < 0 ? "less" : "more"} than ${before(period)}`
+  const spentSub = [versus, unpriced].filter(Boolean).join(" · ")
   const since = Date.parse(i.since) > periodStart(period, now).getTime() ? `Counting since ${shortDay(i.since)}.` : null
 
   return (

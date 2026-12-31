@@ -276,8 +276,8 @@ function factsOf(before, after, c) {
   if (c.cooked) out.push({ kind: "cooked", recipeId: c.cooked });
   for (const [id, was] of Object.entries(before ?? {})) {
     const now = after[id];
-    if (!was || !now || now.oneOff) continue;
-    const d = now.inStock - was.inStock;
+    if (!was && c.as !== "shop" || !now || now.oneOff) continue;
+    const d = now.inStock - (was?.inStock ?? 0);
     if (!d) continue;
     const price = now.price ? { pence: Math.round(now.price * Math.abs(d)) * Math.sign(d), estimate: now.priceEstimate || void 0 } : {};
     if (c.as === "shop" || c.as === "stock" && d > 0) {

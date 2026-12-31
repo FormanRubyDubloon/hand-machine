@@ -110,7 +110,10 @@ export function applySync(current: PhoneState, sent: PhoneState, o: SyncOutcome)
   const categories = ordered(rebase(byId(current.categories), byId(sent.categories), byId(o.next.categories)), o.next.categories, current.categories)
   const stores = ordered(rebase(byId(current.stores), byId(sent.stores), byId(o.next.stores)), o.next.stores, current.stores)
   const recipes = ordered(rebase(byId(current.recipes), byId(sent.recipes), byId(o.next.recipes)), o.next.recipes, current.recipes)
+  // An entry a later tap joined while the sync ran (ticking eggs one by one) isn't finished: it stays, and goes up
+  // again under the same id. Dropping it lost what the later taps cost from Insights.
   const sentIds = new Set(o.sentHistory)
+  const sentEntry = byId(sent.outbox)
   // A clash you've already answered since the sync started stays answered.
   const answered = new Set(sent.conflicts.map((c) => c.itemId).filter((id) => !current.conflicts.some((c) => c.itemId === id)))
   const conflicts = o.next.conflicts.filter((c) => !answered.has(c.itemId))
@@ -119,7 +122,7 @@ export function applySync(current: PhoneState, sent: PhoneState, o: SyncOutcome)
     ...current,
     items, categories, stores, recipes, conflicts, shopAt,
     synced: o.synced,
-    outbox: current.outbox.filter((h) => !sentIds.has(h.id)),
+    outbox: current.outbox.filter((h) => !sentIds.has(h.id) || print(h) !== print(sentEntry[h.id])),
     syncedAt: new Date().toISOString(),
   }
 }
