@@ -539,7 +539,8 @@ function AddPanel({ prefill, seed, oneOff, onSaved, onClose }: { prefill?: strin
         name,
         noExpiry: f.hasUseBy ? undefined : true,
         price: parsePence(f.price),
-        priceEstimate: undefined,
+        // A one-off's estimated price keeps its mark unless you change it.
+        priceEstimate: (oneOff?.priceEstimate && parsePence(f.price) === oneOff.price) || undefined,
         otherNames: splitNames(f.otherNames).length ? splitNames(f.otherNames) : undefined,
         useWithinWeeks: undefined,
       },
