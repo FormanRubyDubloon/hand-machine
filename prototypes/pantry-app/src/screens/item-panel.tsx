@@ -108,41 +108,81 @@ function TagPicker({ value, onChange }: { value: string[]; onChange: (tags: stri
   )
 }
 
+/**
+ * The stores an item is bought at (31 Dec 2026; one store before): any number, as chips like the tags. No store is
+ * none chosen, and choosing it clears the others. Kept in the stores' own order.
+ */
+function StorePicker({ value, onChange }: { value: string[]; onChange: (stores: string[]) => void }) {
+  const { db } = usePantry()
+  const chip = (key: string, name: string, on: boolean, onClick: () => void) => (
+    <button
+      key={key}
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn(
+        "h-8 rounded-full border px-3 text-[13px] transition-colors",
+        on ? "border-primary bg-primary font-semibold text-primary-foreground" : "border-border bg-background hover:bg-muted",
+        focus,
+      )}
+    >
+      {name}
+    </button>
+  )
+  return (
+    <div role="group" aria-label="Stores" className="flex flex-wrap gap-1.5">
+      {chip("any", "No store", value.length === 0, () => onChange([]))}
+      {db.stores.map((s) => {
+        const on = value.includes(s.id)
+        return chip(s.id, s.name, on, () => onChange(db.stores.filter((x) => (x.id === s.id ? !on : value.includes(x.id))).map((x) => x.id)))
+      })}
+    </div>
+  )
+}
+
 /** An aisle as a <select> value: "" for none, "n:4" for a number, "p:Freezer" for a place. */
 const aisleValue = (a: AisleValue | null) => (a === null ? "" : typeof a === "number" ? `n:${a}` : `p:${a}`)
 const fromAisleValue = (v: string): AisleValue | null => (v.startsWith("n:") ? Number(v.slice(2)) : v.startsWith("p:") ? v.slice(2) : null)
 
 /**
- * The item's aisle in each store that has aisle numbers (Batch 4b): numbers up to the store's number of aisles (or
- * further, if the item is already there), then its places. The phone learns these at tick-offs; this is for fixing.
+ * One item's aisle in one store: numbers up to the store's number of aisles (or further, if the item is already
+ * there), then its places. `choose` replaces No aisle with a prompt, for To review, where picking one is the answer.
+ */
+export function AisleSelect({ item, store, choose, className, onChange, ...props }: Omit<React.ComponentProps<"select">, "value" | "onChange"> & {
+  item: Item; store: Store; choose?: string; onChange: (a: AisleValue | null) => void
+}) {
+  const { items } = usePantry()
+  const current = itemAisle(item, store)
+  const top = Math.max(aisleTiles(store, Object.values(items)), typeof current === "number" ? current : 0)
+  const places = [...(store.places ?? []), ...(typeof current === "string" && !(store.places ?? []).some((p) => p.toLowerCase() === current.toLowerCase()) ? [current] : [])]
+  return (
+    <select aria-label={`Aisle at ${store.name}`} className={cn(lineInput, "h-9", current === null && "text-muted-foreground", className)} value={aisleValue(current)} onChange={(e) => onChange(fromAisleValue(e.target.value))} {...props}>
+      <option value="" disabled={!!choose}>{choose ?? "No aisle"}</option>
+      {Array.from({ length: top }, (_, k) => k + 1).map((n) => <option key={n} value={`n:${n}`}>{aisleTitle(n)}</option>)}
+      {places.map((p) => <option key={p} value={`p:${p}`}>{p}</option>)}
+    </select>
+  )
+}
+
+/**
+ * The item's aisle in each of its chosen stores that has aisle numbers (Batch 4b). No store shows none (Isaac, 31 Dec
+ * 2026); aisles already known are kept, only not shown. The phone learns
+ * these at tick-offs; this is for fixing.
  */
 function AislePickers({ item, onChange }: { item: Item; onChange: (storeId: string, a: AisleValue | null) => void }) {
-  const { db, items } = usePantry()
-  const numbered = db.stores.filter((s) => !s.noAisleNumbers)
+  const { db } = usePantry()
+  const numbered = db.stores.filter((s) => item.where.includes(s.id) && !s.noAisleNumbers)
   if (!numbered.length) return null
-  const options = (s: Store) => {
-    const current = itemAisle(item, s)
-    const top = Math.max(aisleTiles(s, Object.values(items)), typeof current === "number" ? current : 0)
-    const places = [...(s.places ?? []), ...(typeof current === "string" && !(s.places ?? []).some((p) => p.toLowerCase() === current.toLowerCase()) ? [current] : [])]
-    return { current, numbers: Array.from({ length: top }, (_, k) => k + 1), places }
-  }
   return (
     <div className="flex flex-col gap-2">
       <span className={label}>Aisle</span>
       <div className="grid grid-cols-[1fr_140px] items-center gap-x-4 gap-y-1">
-        {numbered.map((s) => {
-          const o = options(s)
-          return (
-            <React.Fragment key={s.id}>
-              <span className="truncate text-sm">{s.name}</span>
-              <select aria-label={`Aisle at ${s.name}`} className={cn(lineInput, "h-9", o.current === null && "text-muted-foreground")} value={aisleValue(o.current)} onChange={(e) => onChange(s.id, fromAisleValue(e.target.value))}>
-                <option value="">No aisle</option>
-                {o.numbers.map((n) => <option key={n} value={`n:${n}`}>{aisleTitle(n)}</option>)}
-                {o.places.map((p) => <option key={p} value={`p:${p}`}>{p}</option>)}
-              </select>
-            </React.Fragment>
-          )
-        })}
+        {numbered.map((s) => (
+          <React.Fragment key={s.id}>
+            <span className="truncate text-sm">{s.name}</span>
+            <AisleSelect item={item} store={s} onChange={(a) => onChange(s.id, a)} />
+          </React.Fragment>
+        ))}
       </div>
       <span className={hint}>Each store has its own aisles. The phone asks for them as you shop; set more aisles or places in Settings, Stores.</span>
     </div>
@@ -443,7 +483,7 @@ function freshForm(prefill?: string, seed?: Partial<Item>, keep?: Partial<Item>)
 }
 
 function AddPanel({ prefill, seed, onSaved, onClose }: { prefill?: string; seed?: Partial<Item>; onSaved?: (id: string) => void; onClose: () => void }) {
-  const { items, db, actions } = usePantry()
+  const { items, actions } = usePantry()
   const [f, setF] = React.useState<AddForm>(() => freshForm(prefill, seed))
   const [addAnother, setAddAnother] = React.useState(false)
   const [toast, setToast] = React.useState("")
@@ -522,10 +562,6 @@ function AddPanel({ prefill, seed, onSaved, onClose }: { prefill?: string; seed?
     setDone({ title: `${dup.name} updated`, line: `Added ${unitText2(dup, 1)} to ${dup.name}. You now have ${unitText2(dup, after)}.` })
   }
 
-  const stores = db.stores.map((s) => {
-    const aisle = itemAisle(i, s)
-    return { id: s.id, label: aisle !== null ? `${s.name} · ${aisleTitle(aisle)}` : s.name }
-  })
 
   if (done) {
     return (
@@ -708,14 +744,11 @@ function AddPanel({ prefill, seed, onSaved, onClose }: { prefill?: string; seed?
         <section aria-labelledby="add-optional" className="flex flex-col gap-3.5">
           <SmallLabel id="add-optional">Optional details</SmallLabel>
           {f.extras.includes("store") && (
-            <label className="flex flex-col gap-1.5">
-              <span className={label}>Store</span>
-              <select className={lineInput} value={i.where[0] ?? "any"} onChange={(e) => set({ where: e.target.value === "any" ? [] : [e.target.value] })} autoFocus>
-                <option value="any">Any store</option>
-                {stores.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </select>
-              <span className={hint}>Any store puts it on every store's shopping list. Its aisle in each store is learned when you shop.</span>
-            </label>
+            <div className="flex flex-col gap-2">
+              <span className={label}>Stores</span>
+              <StorePicker value={i.where} onChange={(where) => set({ where })} />
+              <span className={hint}>With no store, it's on the list under All stores and No store, here and on your phone. Choose one or more to put it on their lists too. Its aisle in each store is learned when you shop.</span>
+            </div>
           )}
           {f.extras.includes("price") && (
             <label className="flex flex-col gap-1.5">
@@ -892,12 +925,7 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
     setMenuOpen(false)
   }
 
-  // Every store, with this item's aisle there when it has one.
-  const stores = db.stores.map((s) => {
-    const aisle = itemAisle(i, s)
-    return { id: s.id, name: s.name, label: aisle !== null ? `${s.name} · ${aisleTitle(aisle)}` : s.name }
-  })
-  const store = stores.find((s) => s.id === i.where[0])
+  const storeNames = db.stores.filter((s) => i.where.includes(s.id)).map((s) => s.name).join(", ")
   const priceSummary = i.price ? `${money(i.price)}${i.priceEstimate ? " (estimate)" : ""}` : "No price"
   const usedIn = recipesUsing(db.recipes, i.id)
   const last = db.history.find((h) => h.itemIds?.includes(i.id))
@@ -1130,15 +1158,12 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
               </div>
             </Fold>
 
-            <Fold title="Store, price, brand" open={group === "store"} onToggle={() => toggle("store")} summary={[store?.name ?? "Any store", priceSummary, i.brand || "Any brand"].join(" · ")}>
-              <label className="flex flex-col gap-1.5">
-                <span className={label}>Store</span>
-                <select className={lineInput} value={store?.id ?? "any"} onChange={(e) => set({ where: e.target.value === "any" ? [] : [e.target.value] })}>
-                  <option value="any">Any store</option>
-                  {stores.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                </select>
-                <span className={hint}>Any store puts it on every store's shopping list. Choose one to keep it to that store.</span>
-              </label>
+            <Fold title="Store, price, brand" open={group === "store"} onToggle={() => toggle("store")} summary={[storeNames || "No store", priceSummary, i.brand || "Any brand"].join(" · ")}>
+              <div className="flex flex-col gap-2">
+                <span className={label}>Stores</span>
+                <StorePicker value={i.where} onChange={(where) => set({ where })} />
+                <span className={hint}>With no store, it's on the list under All stores and No store, here and on your phone. Choose one or more to put it on their lists too, and to set its aisle there.</span>
+              </div>
               <AislePickers item={i} onChange={(storeId, a) => save(withAisle(i, storeId, a))} />
               <label className="flex flex-col gap-1.5">
                 <span className={label}>Last bought</span>

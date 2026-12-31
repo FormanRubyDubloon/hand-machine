@@ -7,10 +7,11 @@ import { ArrowRight, ChevronRight } from "lucide-react-native"
 import * as React from "react"
 import { AccessibilityInfo, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { soonest } from "../../../../../prototypes/pantry-app/src/model"
+import { needOf, soonest } from "../../../../../prototypes/pantry-app/src/model"
 import { useStore } from "../../../data/store"
 import { guessesToCheck } from "../../../logic/aisle-guesses"
 import { dateLine, greeting, homeSummary, tonightLabel, tonightLine, tonightPicks } from "../../../logic/home"
+import { shopAtText, showsAt } from "../../../logic/shop-at"
 import { expiryText, plural } from "../../../logic/phrases"
 import { recipeRows } from "../../../logic/recipes"
 import { TonightPotArt } from "../../../ui/art"
@@ -28,9 +29,15 @@ export default function Home() {
   const now = new Date()
 
   const seeSoon = () => router.navigate({ pathname: "/pantry/browse", params: { all: "1", show: "soon" } })
-  const store = state.stores.find((s) => s.id === state.storeId) ?? state.stores[0]
-  const guesses = guessesToCheck(state).length
-  const shopSub = [store?.name, home.lowOrOut ? `${home.lowOrOut} low or out` : ""].filter(Boolean).join(" · ")
+  const toGuess = guessesToCheck(state)
+  const guesses = toGuess.length
+  const guessStores = state.stores.filter((s) => toGuess.some((g) => g.storeId === s.id))
+  const guessAt = guessStores.length === 1 ? guessStores[0].name : plural(guessStores.length, "store")
+  // The shop bar counts what's for the stores picked, as the list does. With nothing for them but things
+  // elsewhere, it counts them all and leaves the stores out (31 Dec 2026).
+  const toBuyHere = Object.values(state.items).filter((i) => needOf(i) > 0 && !i.ordered && showsAt(i, state.shopAt)).length
+  const toBuy = toBuyHere || home.toBuy
+  const shopSub = [toBuyHere ? shopAtText(state) : "", home.lowOrOut ? `${home.lowOrOut} low or out` : ""].filter(Boolean).join(" · ")
 
   const row = (key: string, title: string, sub: string, onPress: () => void, label: string) => (
     <Press key={key} onPress={onPress} accessibilityLabel={label} style={{ minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderBottomColor: c.line, paddingVertical: 10 }}>
@@ -77,9 +84,9 @@ export default function Home() {
         {home.toReview > 0 &&
           row("review", plural(home.toReview, "new item to review", "new items to review"), "", () => router.navigate({ pathname: "/pantry/browse", params: { review: "1" } }), plural(home.toReview, "new item to review", "new items to review"))}
 
-        {/* Aisle guesses from tags (27 Nov 2026): a single row, only when there are some for the store you're in. */}
-        {guesses > 0 && !!store &&
-          row("aisles", plural(guesses, "aisle guess", "aisle guesses") + " to check", `At ${store.name}, from your tags`, () => router.navigate({ pathname: "/pantry/browse", params: { review: "aisles" } }), `${plural(guesses, "aisle guess", "aisle guesses")} to check at ${store.name}`)}
+        {/* Aisle guesses from tags (27 Nov 2026): a single row, only when there are some for the stores picked, or any store. */}
+        {guesses > 0 &&
+          row("aisles", plural(guesses, "aisle guess", "aisle guesses") + " to check", `At ${guessAt}, from your tags`, () => router.navigate({ pathname: "/pantry/browse", params: { review: "aisles" } }), `${plural(guesses, "aisle guess", "aisle guesses")} to check at ${guessAt}`)}
       </ScrollView>
 
       {/* The shop bar, fixed above the safe area (Isaac's choice, 26 Nov 2026); hidden with nothing to buy. */}
@@ -88,11 +95,11 @@ export default function Home() {
           <Press
             onPress={() => router.navigate("/list")}
             tint={c.focus.press}
-            accessibilityLabel={`${plural(home.toBuy, "thing")} to buy${shopSub ? `. ${shopSub}` : ""}. Shop`}
+            accessibilityLabel={`${plural(toBuy, "thing")} to buy${shopSub ? `. ${shopSub}` : ""}. Shop`}
             style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: c.shopBar, borderRadius: radius.base, paddingVertical: 14, paddingHorizontal: 16 }}
           >
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontFamily: font.semibold, fontSize: 18, lineHeight: 23, color: c.onShopBar }}>{plural(home.toBuy, "thing")} to buy</Text>
+              <Text style={{ fontFamily: font.semibold, fontSize: 18, lineHeight: 23, color: c.onShopBar }}>{plural(toBuy, "thing")} to buy</Text>
               {!!shopSub && <Text style={{ fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: c.shopBarLabel }}>{shopSub}</Text>}
             </View>
             {/* Looks like the app's gold button; the whole bar is the one target. */}

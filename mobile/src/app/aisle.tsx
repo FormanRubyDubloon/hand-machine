@@ -12,13 +12,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { aisleTiles, aisleTitle, itemAisle, type AisleValue } from "../../../prototypes/pantry-app/src/model"
 import { useStore } from "../data/store"
 import { restoreTicks, setItemAisle } from "../logic/actions"
+import { oneStore } from "../logic/shop-at"
 import { guessFor, guessReason } from "../logic/aisle-guesses"
 import { Button, Caption, Field, Label, Press, type FieldRef } from "../ui/kit"
 import { SheetHeader } from "../ui/sheet"
 import { font, radius, useColours } from "../ui/theme"
 
 export default function AislePrompt() {
-  // `store` is set when opened from a store's Aisles section; otherwise it's the store you're shopping in.
+  // `store` is set when opened from a store's Aisles section, a guess or an item's page; otherwise it's the store you're shopping in.
   // `got`: from a tick-off, how many had been got before it, so Undo can put the ticks back (the sheet covers the
   // tick's own toast and its Undo; Isaac's change, 24 Nov 2026).
   const { id, from, store: storeParam, got } = useLocalSearchParams<{ id: string; from?: "tick" | "edit"; store?: string; got?: string }>()
@@ -26,7 +27,7 @@ export default function AislePrompt() {
   const c = useColours()
   const insets = useSafeAreaInsets()
   const item = state.items[id]
-  const store = state.stores.find((s) => s.id === (storeParam ?? state.storeId)) ?? state.stores[0]
+  const store = storeParam ? state.stores.find((s) => s.id === storeParam) : oneStore(state)
   const [entering, setEntering] = React.useState(false)
   const [text, setText] = React.useState("")
   const input = React.useRef<FieldRef>(null)

@@ -2,15 +2,16 @@
 // (Isaac's choice, with the new Home design). The list has two tabs, as on the phone. New lists items marked New (added from a recipe,
 // an import or Claude, with their location and aisle guessed), each with Open and Looks right. Aisles lists guesses
 // for items with no aisle in a store, from the tags of items already placed there (guessAisles in the model), each
-// with Yes, Change and Not this, and Accept all. The section shows only when there's something to review.
+// with Yes, Change (that store's aisle dropdown, in the row; Isaac, 31 Dec 2026) and Not this, and Accept all. The section shows only when there's something to review.
 import * as React from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { FilterChips } from "@/components/ui/filter-chips"
-import { aisleGuessReason, aisleKey, aisleTitle, guessAisles, locationLabel, tagsOf, withAisle, type AisleGuess, type Item } from "./model"
+import { aisleGuessReason, aisleKey, aisleTitle, guessAisles, locationLabel, tagsOf, withAisle, type AisleGuess, type AisleValue, type Item } from "./model"
 import { navigate } from "./router"
 import { usePantry } from "./state"
 import { openHistory } from "./history"
+import { AisleSelect } from "./screens/item-panel"
 
 type Tab = "new" | "aisles"
 
@@ -36,6 +37,8 @@ export function ReviewBar() {
   const [tab, setTab] = React.useState<Tab | null>(null)
   const [no, setNo] = React.useState(readNo)
   const [all, setAll] = React.useState(false)
+  /** The guess whose Change is open, by noKey. */
+  const [changing, setChanging] = React.useState<string | null>(null)
 
   const list = Object.values(items)
   const fresh = list.filter((i) => i.review && !i.oneOff).sort((a, b) => a.name.localeCompare(b.name))
@@ -69,6 +72,13 @@ export function ReviewBar() {
       })
     }
     toast(gs.length > 1 ? `Set ${gs.length} aisles` : `${items[gs[0].itemId]?.name}: ${aisleTitle(gs[0].aisle)} at ${storeName(gs[0].storeId)}`, { description: "Undo it from History." })
+  }
+  // Change: another aisle, picked in the row. The guess leaves the list, since the item now has an aisle there.
+  const pick = (g: AisleGuess, item: Item, aisle: AisleValue) => {
+    const said = `at ${storeName(g.storeId)}`
+    actions.saveItem(withAisle(item, g.storeId, aisle), false, { title: `${item.name}: ${aisleTitle(aisle).toLowerCase()} ${said}`, detail: "Set in To review" })
+    setChanging(null)
+    toast(`${item.name}: ${aisleTitle(aisle)} ${said}`, { description: "Undo it from History." })
   }
   const looksRight = (item: Item) => {
     actions.saveItem({ ...item, review: undefined }, false, { title: `Checked ${item.name}`, detail: "Its location and aisle look right" })
@@ -133,6 +143,7 @@ export function ReviewBar() {
           {shown === "aisles" &&
             (visible as AisleGuess[]).map((g) => {
               const item = items[g.itemId]
+              const store = db.stores.find((s) => s.id === g.storeId)
               return (
                 <div key={noKey(g)} className="flex items-center justify-between gap-4 border-b border-border px-4 py-3 last:border-b-0">
                   <div className="flex min-w-0 flex-col gap-0.5">
@@ -141,11 +152,26 @@ export function ReviewBar() {
                     </span>
                     <span className="text-xs text-muted-foreground">{aisleGuessReason(g, tagName(g.tagId))}.</span>
                   </div>
-                  <div className="flex shrink-0 gap-2">
-                    <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => sayNo(g)} aria-label={`Not ${aisleTitle(g.aisle)} for ${item?.name}. Don't suggest it again`}>Not this</Button>
-                    <Button size="xs" variant="outline" onClick={() => navigate({ name: "home", item: g.itemId })} aria-label={`Choose another aisle for ${item?.name}`}>Change</Button>
-                    <Button size="xs" onClick={() => take([g])} aria-label={`Yes, ${item?.name} is in ${aisleTitle(g.aisle)} at ${storeName(g.storeId)}`}>Yes</Button>
-                  </div>
+                  {changing === noKey(g) && item && store ? (
+                    <div className="flex shrink-0 items-center gap-2">
+                      <AisleSelect
+                        item={item}
+                        store={store}
+                        choose="Choose an aisle"
+                        aria-label={`Aisle for ${item.name} at ${store.name}`}
+                        className="w-44"
+                        autoFocus
+                        onChange={(a) => a !== null && pick(g, item, a)}
+                      />
+                      <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => setChanging(null)}>Cancel</Button>
+                    </div>
+                  ) : (
+                    <div className="flex shrink-0 gap-2">
+                      <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => sayNo(g)} aria-label={`Not ${aisleTitle(g.aisle)} for ${item?.name}. Don't suggest it again`}>Not this</Button>
+                      <Button size="xs" variant="outline" onClick={() => setChanging(noKey(g))} aria-label={`Choose another aisle for ${item?.name}`}>Change</Button>
+                      <Button size="xs" onClick={() => take([g])} aria-label={`Yes, ${item?.name} is in ${aisleTitle(g.aisle)} at ${storeName(g.storeId)}`}>Yes</Button>
+                    </div>
+                  )}
                 </div>
               )
             })}

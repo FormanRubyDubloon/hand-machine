@@ -38,7 +38,7 @@ export type SharedItem = {
   categoryId: string
   /** All its tags, in order (Batch 4b, 24 Nov 2026). Unset on items from before: their one tag is categoryId. */
   tagIds?: string[]
-  /** Store ids to buy it at (Supabase store_ids). Empty means any store. */
+  /** Store ids to buy it at, any number (Supabase store_ids). Empty means any store. */
   where: string[]
   /** Its aisle in each store, by store id: a number or a named place (Batch 4, 24 Nov 2026). Blank until set. */
   aisleAt?: Record<string, AisleValue>

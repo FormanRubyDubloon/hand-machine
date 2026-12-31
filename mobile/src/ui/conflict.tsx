@@ -12,7 +12,7 @@ import { font, radius, useColours } from "./theme"
 /** The clashing field's value, said plainly. */
 function valueOf(item: Item, field: string, storeName: (id: string) => string) {
   switch (field) {
-    case "where": return item.where.length ? item.where.map(storeName).join(", ") : "Any store"
+    case "where": return item.where.length ? item.where.map(storeName).join(", ") : "No store"
     case "inStock": case "open": return phrase(item)
     case "target": return item.target > 0 ? `Minimum ${item.target}` : "Not a Staple"
     case "entries": return `${(item.entries ?? []).reduce((n, e) => n + e.qty, 0)} on the list`

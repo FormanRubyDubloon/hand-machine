@@ -7,6 +7,7 @@ import * as React from "react"
 import { ScrollView, Text, View } from "react-native"
 import { useStore } from "../data/store"
 import { filterNames, filtersOn, leftOf, NO_FILTER, shopGroups, shownRows, type GroupBy, type ListFilter } from "../logic/list"
+import { oneStore } from "../logic/shop-at"
 import { Caption, Chip, Press, Segmented } from "../ui/kit"
 import { SheetHeader } from "../ui/sheet"
 import { TAG_ICONS, TagMark } from "../ui/tags"
@@ -17,21 +18,20 @@ export default function Aisles() {
   const c = useColours()
   const aisles = shopGroups(state)
   const by: GroupBy = state.groupBy ?? "aisle"
-  const store = state.stores.find((x) => x.id === state.storeId) ?? state.stores[0]
+  const store = oneStore(state)
   const all = state.aisle === "all"
   // With filters on, only aisles with a match are listed. Each filter shows as a chip, as in the Filters sheet;
   // tapping its X turns that one off.
   const f = state.filter
-  type Key = "show" | "stock" | "hideOrdered" | "thisStore"
+  type Key = "show" | "stock" | "hideOrdered"
   const filters: { key: Key; name: string }[] = f
     ? [
         ...(["show", "stock"] as const).map((k) => ({ key: k, name: filterNames({ ...NO_FILTER, [k]: f[k] })[0] })).filter((x) => !!x.name),
         ...(f.hideOrdered ? [{ key: "hideOrdered" as const, name: "No ordered" }] : []),
-        ...(f.thisStore ? [{ key: "thisStore" as const, name: "This store" }] : []),
       ]
     : []
   const remove = (k: Key) => local((s) => {
-    const next: ListFilter = k === "thisStore" || k === "hideOrdered" ? { ...(s.filter ?? NO_FILTER), [k]: undefined } : { ...(s.filter ?? NO_FILTER), [k]: "all" }
+    const next: ListFilter = k === "hideOrdered" ? { ...(s.filter ?? NO_FILTER), [k]: undefined } : { ...(s.filter ?? NO_FILTER), [k]: "all" }
     return { ...s, filter: filtersOn(next) ? next : undefined, aisle: s.aisle === "all" ? "all" : 0 }
   })
   const shown = shownRows(state)
@@ -55,7 +55,8 @@ export default function Aisles() {
             options={[{ value: "aisle", label: "Aisles" }, { value: "tag", label: "Tags" }]}
           />
           {by === "aisle" && store?.noAisleNumbers && <Caption>{store.name} has no aisle numbers, so its list goes A to Z.</Caption>}
-          {by === "tag" && <Caption>Each tag's items follow the walk round the store. Something with two tags is under both.</Caption>}
+          {by === "aisle" && !store && <Caption>Aisles belong to a store, so this list goes A to Z. Pick one store to see its aisles.</Caption>}
+          {by === "tag" && <Caption>Each tag's items {store && !store.noAisleNumbers ? "follow the walk round the store" : "go A to Z"}. Something with two tags is under both.</Caption>}
         </View>
         {filters.length > 0 && (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.line }}>

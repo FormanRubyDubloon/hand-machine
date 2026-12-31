@@ -1,5 +1,5 @@
 // LIST: one aisle at a time, in the order you walk the store you're in (PROTO-1 handoff, "List"), or one tag at a
-// time (Batch 4, 24 Nov 2026). Tap the count to get one; hold it to get them all; tap the name for the item sheet.
+// time (Batch 4, 24 Nov 2026). With All stores, several or No store picked it's one A to Z list (31 Dec 2026). Tap the count to get one; hold it to get them all; tap the name for the item sheet.
 // Swipe sideways, or tap the heading for the Aisles and Tags menu, to move on. "Add item" sits under each heading's
 // rows; the button by the heading opens the list filters. Ticking adds to stock straight away and syncs by itself.
 // Ticking something with no aisle in this store asks which aisle it was in (the aisle sheet, /aisle).
@@ -11,13 +11,14 @@ import { Animated, PanResponder, Platform, RefreshControl, ScrollView, Text, Vie
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { PhoneState } from "../../../data/state"
 import { TOAST_UNDO_MS, useStore } from "../../../data/store"
-import { chooseStore, restoreAll, restoreTicks, skipRows, tickAll, tickOne, tickRows, untick, clearShop } from "../../../logic/actions"
+import { chooseStores, restoreAll, restoreTicks, skipRows, tickAll, tickOne, tickRows, untick, clearShop } from "../../../logic/actions"
 import { homeSummary } from "../../../logic/home"
-import { asksForAisle, filtersOn, leftOf, refreshShop, rowsOf, shopGroups, shownRows, sortRows, tickedText, whereNext, type Row } from "../../../logic/list"
+import { asksForAisle, elsewhereText, filtersOn, leftAfter, leftOf, refreshShop, rowsOf, shopGroups, shownRows, storeRows, sortRows, tickedText, whereNext, type Row } from "../../../logic/list"
 import { Body, Button, Caption, Display, IconButton, Press } from "../../../ui/kit"
 import { ShopDone } from "../../../ui/shop-done"
 import { TagMark } from "../../../ui/tags"
 import { plural } from "../../../logic/phrases"
+import { onlyNoStore, shopAtText } from "../../../logic/shop-at"
 import { font, radius, space, useColours, useReduceMotion } from "../../../ui/theme"
 
 /** Bought more than one: how long after the last tap the aisle question waits. */
@@ -35,21 +36,27 @@ export default function ListScreen() {
     if (shop !== state.shop) local((s) => ({ ...s, shop }))
   }, [state.shop, state.items, local])
 
-  const store = state.stores.find((s) => s.id === state.storeId) ?? state.stores[0]
+  const shopAt = shopAtText(state)
   const aisles = shopGroups(state)
   const all = state.aisle === "all"
   const at = all ? 0 : Math.min(Math.max(0, state.aisle as number), Math.max(0, aisles.length - 1))
   const aisle = aisles[at]
-  // Everything on the list decides "empty" and "shop done"; what the filters let through is what's shown.
+  // Everything on the list decides "empty"; what's for the stores picked decides "shop done"; what the filters let through
+  // is what's shown.
   const allRows = rowsOf(state)
+  const hereRows = storeRows(state)
   const rows = shownRows(state)
   const totalLeft = leftOf(rows)
   const empty = allRows.length === 0
   // Skipped rows still need buying, but not in this shop, so they don't keep it from being done.
   const skipped = allRows.filter((r) => r.skipped)
-  const shopDone = !empty && allRows.every((r) => r.done || r.ordered || r.skipped)
+  const noneHere = !empty && hereRows.length === 0
+  const shopDone = hereRows.length > 0 && hereRows.every((r) => r.done || r.ordered || r.skipped)
+  const elsewhere = elsewhereText(state)
   const filtered = filtersOn(state.filter)
-  const noMatch = !empty && rows.length === 0 && skipped.length < allRows.length
+  const noMatch = hereRows.length > 0 && rows.length === 0
+  // No heading to show: nothing on the list, nothing for this store, or nothing the filters let through.
+  const blank = empty || noneHere || noMatch
 
   const go = React.useCallback((i: number | "all") => local((s) => ({ ...s, aisle: i })), [local])
 
@@ -164,9 +171,11 @@ export default function ListScreen() {
   }
 
   // ----- the heading -----
-  const title = all ? "All items" : empty || noMatch ? "Shopping list" : (aisle?.title ?? "")
+  const title = noneHere ? "Shopping list" : all ? "All items" : blank ? "Shopping list" : (aisle?.title ?? "")
   const meta = empty
     ? "All done"
+    : noneHere
+      ? "Nothing for this choice"
     : noMatch
       ? "Nothing matches the filters"
     : all
@@ -204,9 +213,9 @@ export default function ListScreen() {
     const undo = lastTick.current && lastTick.current.ids.every((id) => state.shop?.rows[id]) ? lastTick.current : null
     return (
       <ShopDone
-        storeName={store?.name}
+        storeName={shopAt}
         got={allRows.filter((r) => r.done).length}
-        left={skipped.length}
+        left={leftAfter(state).length}
         next={whereNext(state)}
         undo={undo ? {
           name: undo.name,
@@ -218,7 +227,7 @@ export default function ListScreen() {
         } : undefined}
         offline={offline}
         toReview={homeSummary(state).toReview}
-        onStore={(id) => local((s) => chooseStore(s, id))}
+        onStore={(id) => local((s) => chooseStores(s, [id]))}
         onFinish={() => change((s) => clearShop(s))}
         onReview={() => router.navigate({ pathname: "/pantry/browse", params: { review: "1" } })}
       />
@@ -228,24 +237,24 @@ export default function ListScreen() {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: space.screen, paddingTop: 10, paddingBottom: 12, gap: 6 }}>
-        <Press fade onPress={() => router.push("/stores")} accessibilityLabel={`Store: ${store?.name ?? "none"}. Change store`} style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", minHeight: 36, maxWidth: "90%" }}>
-          <Text numberOfLines={2} style={{ fontFamily: font.medium, fontSize: 15, color: c.muted }}>{store?.name ?? "Choose a store"}</Text>
+        <Press fade onPress={() => router.push("/stores")} accessibilityLabel={`Shop at: ${shopAt}. Change stores`} style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", minHeight: 36, maxWidth: "90%" }}>
+          <Text numberOfLines={2} style={{ fontFamily: font.medium, fontSize: 15, color: c.muted }}>{shopAt}</Text>
           <ChevronDown size={16} color={c.muted} />
         </Press>
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
           <View style={{ flex: 1, gap: 6 }}>
-            <Press fade disabled={empty || noMatch} onPress={() => router.push("/aisles")} accessibilityLabel={`${title}. ${byTag ? "All tags" : "All aisles"}`} style={{ alignSelf: "flex-start", opacity: 1 }}>
+            <Press fade disabled={blank} onPress={() => router.push("/aisles")} accessibilityLabel={`${title}. ${byTag ? "All tags" : "All aisles"}`} style={{ alignSelf: "flex-start", opacity: 1 }}>
               {/* An underline 2 pt thick, 6 pt below the name, as in the prototype (text underlines can't be offset). */}
               {/* Shopping by tag, the heading leads with the tag's icon in its colour (Isaac's change, 24 Nov 2026). */}
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                 {!all && headingTag && <TagMark tag={headingTag} size="md" />}
-                <View style={{ flexShrink: 1, alignSelf: "flex-start", borderBottomWidth: empty || noMatch ? 0 : 2, borderBottomColor: c.primary, paddingBottom: 2, marginBottom: 4 }}>
+                <View style={{ flexShrink: 1, alignSelf: "flex-start", borderBottomWidth: blank ? 0 : 2, borderBottomColor: c.primary, paddingBottom: 2, marginBottom: 4 }}>
                   <Display size={32}>{title}</Display>
                 </View>
               </View>
             </Press>
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
-              <Caption style={{ fontSize: 15 }}>{!all && !empty && !noMatch && aisle?.label ? <><Text style={{ fontFamily: font.semibold, color: c.ink }}>{aisle.label}</Text> · </> : null}{meta}</Caption>
+              <Caption style={{ fontSize: 15 }}>{!all && !blank && aisle?.label ? <><Text style={{ fontFamily: font.semibold, color: c.ink }}>{aisle.label}</Text> · </> : null}{meta}</Caption>
               {/* What's skipped this shop, beside what's left; it opens the Skipped sheet (Isaac's change, 24 Nov 2026). */}
               {skipped.length > 0 && (
                 <Press fade onPress={() => router.push("/skipped")} hitSlop={12} accessibilityRole="button" accessibilityLabel={`${skipped.length} skipped this shop. Show them`}>
@@ -257,9 +266,9 @@ export default function ListScreen() {
           <IconButton
             label={filtered ? `Filters, ${filtered} on` : "Filters"}
             filled={!!filtered}
-            disabled={empty}
+            disabled={empty || noneHere}
             onPress={() => router.push("/filters")}
-            style={empty ? { opacity: 0.4 } : undefined}
+            style={empty || noneHere ? { opacity: 0.4 } : undefined}
           >
             <SlidersHorizontal size={22} color={filtered ? c.onPrimary : c.ink} strokeWidth={2} />
           </IconButton>
@@ -277,6 +286,19 @@ export default function ListScreen() {
           </Body>
         )}
 
+        {/* Everything on the list is for stores not picked (31 Dec 2026). */}
+        {noneHere && (
+          <View style={{ paddingVertical: 24, gap: 12, alignItems: "flex-start" }}>
+            <Body>
+              <Text style={{ fontFamily: font.bold }}>{onlyNoStore(state) ? "Everything on the list has a store." : `Nothing to buy at ${shopAt}.`}</Text>
+              {elsewhere && !onlyNoStore(state) ? ` There's ${elsewhere}.` : ""}
+            </Body>
+            <Press fade onPress={() => router.push("/stores")} style={{ minHeight: 44, justifyContent: "center" }}>
+              <Text style={{ fontFamily: font.medium, fontSize: 16, color: c.ink, textDecorationLine: "underline" }}>Change stores</Text>
+            </Press>
+          </View>
+        )}
+
         {noMatch && (
           <View style={{ paddingVertical: 24, gap: 12, alignItems: "flex-start" }}>
             <Body>Nothing on the list matches the filters.</Body>
@@ -287,7 +309,7 @@ export default function ListScreen() {
         )}
 
         <Animated.View style={slide}>
-          {noMatch ? null : all ? (
+          {blank ? null : all ? (
             sortRows(rows).map((r) => <ListRow key={r.id} r={r} onTick={tick} onHold={tickRest} />)
           ) : aisle ? (
             aisle.rows.map((r) => <ListRow key={r.id} r={r} onTick={tick} onHold={tickRest} />)
@@ -325,7 +347,7 @@ export default function ListScreen() {
           )}
         </Animated.View>
 
-        {!empty && !noMatch && nextWithItems >= 0 && (
+        {!blank && nextWithItems >= 0 && (
           <View style={{ marginTop: 20 }}>
             <Press onPress={() => go(nextWithItems)} accessibilityLabel={`Done here. Next: ${aisles[nextWithItems].title}, ${aisles[nextWithItems].left} left`} style={{ minHeight: 64, borderRadius: radius.base, backgroundColor: c.primary, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", gap: 12 }}>
               <View style={{ flex: 1 }}>
@@ -337,6 +359,12 @@ export default function ListScreen() {
           </View>
         )}
 
+        {/* What picking stores leaves out, so nothing goes missing (31 Dec 2026); it opens Shop at. */}
+        {!noneHere && !!elsewhere && (
+          <Press fade onPress={() => router.push("/stores")} accessibilityLabel={`Not shown: ${elsewhere}. Change stores`} style={{ minHeight: 44, justifyContent: "center", marginTop: 16 }}>
+            <Caption style={{ fontSize: 15 }}>Not shown: {elsewhere}. <Text style={{ fontFamily: font.semibold, color: c.primary }}>Change stores</Text></Caption>
+          </Press>
+        )}
       </ScrollView>
     </View>
   )

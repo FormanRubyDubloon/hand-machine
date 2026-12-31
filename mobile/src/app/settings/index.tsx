@@ -9,6 +9,7 @@ import { useStore } from "../../data/store"
 import type { Theme } from "../../data/state"
 import { initials, plural, whenText } from "../../logic/phrases"
 import { addTag } from "../../logic/actions"
+import { shopAtText } from "../../logic/shop-at"
 import { Button, Caption, Field, Label, Press, Segmented, Toggle } from "../../ui/kit"
 import { useLeaveSettings } from "../../ui/leave-settings"
 import { SheetHeader } from "../../ui/sheet"
@@ -110,7 +111,7 @@ export default function Settings() {
           <Press onPress={() => router.push("/settings/stores")} style={{ minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.line }}>
             <View style={{ flex: 1 }}>
               <Text style={{ fontFamily: font.medium, fontSize: 18, color: c.ink }}>Stores</Text>
-              <Caption>{plural(state.stores.length, "store")} · shopping at {state.stores.find((s) => s.id === state.storeId)?.name ?? "none"}</Caption>
+              <Caption>{plural(state.stores.length, "store")} · shopping at {shopAtText(state).replace(/^(All|No) /, (m) => m.toLowerCase())}</Caption>
             </View>
             <ChevronRight size={22} color={c.muted} />
           </Press>

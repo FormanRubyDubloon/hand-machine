@@ -25,7 +25,7 @@ export type ShopRow = {
   review?: boolean
   /** Its bought date before anything was ticked, so "Not got it" puts it back. */
   boughtAt?: string
-  /** Skipped this shop: off the list until you change store or start a new list. Still needs buying. */
+  /** Skipped this shop: off the list until you change stores or start a new list. Still needs buying. */
   skipped?: boolean
 }
 
@@ -63,7 +63,11 @@ export type PhoneState = {
   /** History entries for changes made here, waiting to go to Collca's History. */
   outbox: HistoryEntry[]
   conflicts: Conflict[]
-  storeId: string
+  /**
+   * Shop at (31 Dec 2026): the stores picked for the list. Empty is All stores; NO_STORE by itself is items with no
+   * store (src/logic/shop-at.ts). Kept on this phone, not synced. It replaced `storeId`, the one store you were in.
+   */
+  shopAt: string[]
   /** Which heading the list is showing: an index into its aisles (or tags), or "all" for everything A to Z. */
   aisle: number | "all"
   /** Shopping by aisle (the default) or by tag (Batch 4). Kept on this phone, not synced. */
@@ -108,7 +112,7 @@ export const emptyState = (): PhoneState => ({
   synced: null,
   outbox: [],
   conflicts: [],
-  storeId: "",
+  shopAt: [],
   aisle: 0,
   shop: null,
   theme: "system",

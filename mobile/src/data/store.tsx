@@ -14,6 +14,7 @@ import { factsOf, type Counts } from "../../../prototypes/pantry-app/src/model"
 import { itemPrint } from "../logic/merge"
 import { uid } from "../logic/actions"
 import { refreshShop } from "../logic/list"
+import { boughtAtStore } from "../logic/shop-at"
 import { demoState } from "./demo"
 import { DEMO, configured, supabase } from "./supabase"
 import { emptyState, type HistoryEntry, type Item, type PhoneState } from "./state"
@@ -221,9 +222,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (n && !DEMO) {
       const items = beforeOf(before, after)
       // How it counts for Insights: said by the note, or known from its key (shop: is a tick-off, stock: a
-      // stepper). A tick-off belongs to the store you're in and to this shop (its start is its id).
+      // stepper). A tick-off belongs to a store, when it's known, and to this shop (its start is its id).
       const c = n.counts ?? (n.key?.startsWith("shop:") ? { as: "shop" as const } : n.key?.startsWith("stock:") ? { as: "stock" as const } : undefined)
-      const counts = c?.as === "shop" ? { storeId: after.storeId ?? before.storeId, shopId: (after.shop ?? before.shop)?.startedAt, ...c } : c
+      const counts = c?.as === "shop" ? { storeId: boughtAtStore(after, Object.keys(items)), shopId: (after.shop ?? before.shop)?.startedAt, ...c } : c
       const entry: HistoryEntry = {
         id: uid("phone"), at: new Date().toISOString(), who: "phone", title: n.title, detail: n.detail,
         itemIds: Object.keys(items), recipeId: n.recipeId, undo: Object.keys(items).length ? { items } : undefined,

@@ -234,14 +234,13 @@ function UseItUp({ all }: { all: Item[] }) {
 // ---------- the next shop ----------
 
 function NextShop() {
-  const { db, items } = usePantry()
+  const { items } = usePantry()
+  // Everything to buy, whatever its stores, as the list opens on All stores (31 Dec 2026).
   const rows = listRows(items).filter((r) => !r.item.ordered)
   if (!rows.length) return null
-  const store = db.stores.find((s) => s.id === db.defaultStoreId) ?? db.stores[0]
   const total = listTotal(rows)
   const low = rows.filter((r) => isStaple(r.item) && stockOf(r.item) !== null).length
   const line = [
-    store?.name,
     total.pence > 0 ? `${total.approximate ? "about " : ""}£${Math.round(total.pence / 100)}` : null,
     low ? `${low} ${low === 1 ? "Staple" : "Staples"} running low` : null,
   ].filter(Boolean).join(" · ")

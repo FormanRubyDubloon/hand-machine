@@ -6,7 +6,8 @@ import { ScrollView, Text, View } from "react-native"
 import { ChevronRight, X } from "lucide-react-native"
 import { aisleLabel, aisleTitle, DEFAULT_AISLES, storeAisles } from "../../../../../prototypes/pantry-app/src/model"
 import { useStore } from "../../../data/store"
-import { addPlace, chooseStore, removePlace, removeStore, renameStore, setAisleCount } from "../../../logic/actions"
+import { addPlace, chooseStores, removePlace, removeStore, renameStore, setAisleCount } from "../../../logic/actions"
+import { oneStore } from "../../../logic/shop-at"
 import { plural } from "../../../logic/phrases"
 import { Body, Button, Caption, Chip, Field, InfoBox, Label, Press, Stepper } from "../../../ui/kit"
 import { useLeaveSettings } from "../../../ui/leave-settings"
@@ -28,7 +29,7 @@ export default function StorePage() {
   function saveName() {
     if (store && name.trim() && name.trim() !== store.name) change((s) => renameStore(s, store.id, name), { title: `Renamed a store to ${name.trim()}` })
   }
-  const current = store.id === state.storeId
+  const current = oneStore(state)?.id === store.id
   const aisles = storeAisles(store, Object.values(state.items).filter((i) => !i.oneOff))
 
   return (
@@ -36,7 +37,7 @@ export default function StorePage() {
       <SheetHeader back={{ label: "Stores", onPress: () => router.back() }} full onDone={() => { saveName(); leave(place.trim()) }} />
       <ScrollView contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         <Field label="Name" value={name} onChangeText={setName} onBlur={saveName} />
-        {current ? <Caption style={{ fontSize: 15 }}>You're shopping here now.</Caption> : <Button kind="secondary" label="Shop here now" onPress={() => { local((s) => chooseStore(s, store.id)); say(`Shopping at ${store.name}.`) }} />}
+        {current ? <Caption style={{ fontSize: 15 }}>You're shopping here now.</Caption> : <Button kind="secondary" label="Shop here now" onPress={() => { local((s) => chooseStores(s, [store.id])); say(`Shopping at ${store.name}.`) }} />}
 
         {store.noAisleNumbers ? (
           <View style={{ gap: 4 }}>

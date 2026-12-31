@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { Item } from "../../prototypes/pantry-app/src/model"
 import { emptyState } from "../src/data/state"
-import { setStore } from "../src/logic/actions"
+import { setStores } from "../src/logic/actions"
 import { defaultView, inStockOnly, locationCounts, pantryItems, viewOf } from "../src/logic/pantry"
 
 const item = (id: string, over: Partial<Item> = {}): Item => ({ id, name: id, type: "counted", target: 0, inStock: 1, categoryId: "", where: [], location: "cupboard", ...over })
@@ -39,13 +39,17 @@ describe("browsing the pantry on the phone", () => {
   })
 })
 
-describe("choosing an item's store on the phone", () => {
-  it("sets one store, or none for any store", () => {
-    const s = { ...emptyState(), items: { beans: item("beans") } }
-    const tesco = setStore(s, "beans", "tesco")
-    expect(tesco.items.beans.where).toEqual(["tesco"])
-    expect(setStore(tesco, "beans", null).items.beans.where).toEqual([])
-    // Choosing the store it already has changes nothing.
-    expect(setStore(tesco, "beans", "tesco")).toBe(tesco)
+describe("choosing an item's stores on the phone", () => {
+  const stores = ["tesco", "butcher", "corner"].map((id) => ({ id, name: id, aisles: {} }))
+  it("sets any number of stores, or none for any store", () => {
+    const s = { ...emptyState(), stores, items: { beans: item("beans") } }
+    const one = setStores(s, "beans", ["butcher"])
+    expect(one.items.beans.where).toEqual(["butcher"])
+    // Kept in the stores' own order, whichever was tapped first.
+    const two = setStores(one, "beans", ["butcher", "tesco"])
+    expect(two.items.beans.where).toEqual(["tesco", "butcher"])
+    expect(setStores(two, "beans", []).items.beans.where).toEqual([])
+    // Choosing the stores it already has changes nothing.
+    expect(setStores(two, "beans", ["butcher", "tesco"])).toBe(two)
   })
 })

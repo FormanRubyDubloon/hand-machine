@@ -1,23 +1,26 @@
 // LIST-01 (the list in aisle order), LIST-05 (add to list) and LIST-06 (nothing to buy).
 // The same list the phone shows. Changes here reach the phone at its next sync.
 import * as React from "react"
-import { CheckIcon, PlusIcon, SearchIcon, SmartphoneIcon, XIcon } from "lucide-react"
+import { CheckIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { FilterChips } from "@/components/ui/filter-chips"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
   aisleKey, aisleLabel, aisleTitle, cap, compareAisles, containsText, fullOf, haveText, inStockText, isBulk, isStaple, isToday, itemAisle, listRows, listTotal, locationLabel,
-  money, namesOf, needOf, plural, soldAt, stockOf, storeAisles, tagsOf, timeText, shortDate, unitWord, type AisleValue, type ListRow, type Reason,
+  money, namesOf, needOf, plural, stockOf, storeAisles, tagsOf, timeText, unitWord, type AisleValue, type ListRow, type Reason,
 } from "../model"
 import { navigate, type Route } from "../router"
 import { usePantry } from "../state"
-import { EstimateMark, Eyebrow, PageTitle, Segmented, SidePanel, Stepper, StockPill, TagPill } from "../components"
+import { EstimateMark, Eyebrow, FilterChecks, FilterGroup, FilterSidebar, PageTitle, SidePanel, Stepper, StockPill, TagPill } from "../components"
 import { ItemPanel } from "./item-panel"
 
-type Group = "all" | ListRow["group"]
-const groupNames: Record<ListRow["group"], string> = { staples: "Staples", recipes: "For recipes", added: "Added" }
+type Group = ListRow["group"]
+type Stock = "low" | "out"
+type Ordered = "only" | "hide"
+/** Nothing picked in a group shows everything, as on the Pantry page. `stores` holds store ids, or NO_STORE alone. */
+type Filters = { stores: string[]; group: Group | null; stock: Stock | null; ordered: Ordered | null }
+const groupNames: Record<Group, string> = { staples: "Staples", recipes: "For recipes", added: "Added" }
 
 function Why({ row }: { row: ListRow }) {
   const { actions, db } = usePantry()
@@ -108,80 +111,140 @@ function NothingToBuy() {
   )
 }
 
-export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> }) {
-  const { items, db, actions, phoneSyncedAt, store: defaultStore } = usePantry()
-  const [group, setGroup] = React.useState<Group>("all")
-  const [stock, setStock] = React.useState<"all" | "low" | "out" | "ordered">("all")
-  // Ordered comes first: it's on its way, so it isn't counted as Low or Out (the things still to buy in a shop).
-  const statusOf = (r: ListRow) => (r.item.ordered ? "ordered" : stockOf(r.item))
-  const [storeId, setStoreId] = React.useState(defaultStore?.id)
-  const store = db.stores.find((s) => s.id === storeId) ?? defaultStore
+/** Shop at's No store (Isaac, 31 Dec 2026): items with no store set. Picked on its own, never with stores. */
+const NO_STORE = "-"
 
-  const rows = listRows(items)
-  const inGroup = rows.filter((r) => group === "all" || r.group === group)
-  const shown = inGroup.filter((r) => stock === "all" || statusOf(r) === stock)
-  // The total follows the Show and Stock filters, and its heading says which are on.
+/** Set to this store. An item with no store isn't, so it shows only under All stores and No store (Isaac, 31 Dec 2026), as on the phone;
+    Claude still counts it for every store (`soldAt`). */
+const setTo = (item: ListRow["item"], storeId: string) => !!item.where?.includes(storeId)
+
+/** Whether a row passes the filters; `skip` leaves one out, so each group's counts show what picking there would give. */
+function matches(r: ListRow, f: Filters, skip?: keyof Filters) {
+  if (skip !== "stores" && f.stores.length && !f.stores.some((id) => (id === NO_STORE ? !r.item.where?.length : setTo(r.item, id)))) return false
+  if (skip !== "group" && f.group && r.group !== f.group) return false
+  // Low and Out go by stock, ordered or not, so they combine with Ordered.
+  if (skip !== "stock" && f.stock && stockOf(r.item) !== f.stock) return false
+  if (skip !== "ordered" && f.ordered && !!r.item.ordered !== (f.ordered === "only")) return false
+  return true
+}
+
+/** "Tesco", "Tesco or Lidl", then "3 stores" so the subtitle stays short. */
+const storesText = (stores: { name: string }[], join: string) => (stores.length > 2 ? `${stores.length} stores` : stores.map((s) => s.name).join(` ${join} `))
+
+export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> }) {
+  const { items, db, actions } = usePantry()
+  // The filters sit in a sidebar, as on the Pantry page (Isaac, 31 Dec 2026). The list opens on everything, all stores.
+  const [f, setF] = React.useState<Filters>({ stores: [], group: null, stock: null, ordered: null })
+  const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF({ ...f, [k]: v })
+  const allRows = listRows(items)
+  const shown = allRows.filter((r) => matches(r, f))
+  const count = (k: keyof Filters, test: (r: ListRow) => boolean) => allRows.filter((r) => matches(r, f, k) && test(r)).length
+
+  const picked = db.stores.filter((s) => f.stores.includes(s.id))
+  const onlyNoStore = f.stores.includes(NO_STORE)
+  const store = picked.length === 1 ? picked[0] : undefined
+  // Aisles belong to a store, so All stores or several go A to Z, as a store with no aisle numbers does.
+  const aToZ = !store || !!store.noAisleNumbers
+  const orderText = aToZ ? "A to Z" : storeAisles(store, Object.values(items)).length ? "in aisle order" : "no aisles known yet"
+  const forText = onlyNoStore ? "with no store" : picked.length ? `for ${storesText(picked, "and")}` : "for all stores"
+
+  // Picking stores leaves out items for other stores and items with no store. Say so, so nothing goes missing.
+  const rest = picked.length ? allRows.filter((r) => !picked.some((s) => setTo(r.item, s.id))) : []
+  const noStore = rest.filter((r) => !r.item.where?.length).length
+  const elsewhere = rest.length - noStore
+  const hidden = [elsewhere && `${plural(elsewhere, "item")} for other stores`, noStore && `${noStore}${elsewhere ? "" : noStore === 1 ? " item" : " items"} with no store`].filter(Boolean).join(" and ")
+  const hiddenText = hidden ? ` ${hidden} ${rest.length === 1 ? "isn't" : "aren't"} shown.` : ""
+
+  // The total follows the filters, and its heading says which are on.
   const total = listTotal(shown)
-  const filterNames = [group !== "all" && groupNames[group], stock !== "all" && cap(stock)].filter(Boolean)
-  const counts = { staples: rows.filter((r) => r.group === "staples").length, recipes: rows.filter((r) => r.group === "recipes").length, added: rows.filter((r) => r.group === "added").length }
+  const filterNames = [f.group && groupNames[f.group], f.stock && cap(f.stock), f.ordered && (f.ordered === "only" ? "Ordered" : "Not ordered")].filter(Boolean)
 
   // Group by each item's aisle in this store, in walking order: No aisle, the numbers, then the store's places
-  // (Batch 4b, 24 Nov 2026). A store with no aisle numbers is one A to Z group. Items for another store go at the end.
-  const here = shown.filter((r) => !store || soldAt(r.item, store))
+  // (Batch 4b, 24 Nov 2026). A store with no aisle numbers is one A to Z group.
   const byAisle = new Map<string, { aisle: AisleValue | null; rows: ListRow[] }>()
-  for (const r of here) {
-    const a = itemAisle(r.item, store)
+  for (const r of aToZ ? [...shown].sort((a, b) => a.item.name.localeCompare(b.item.name)) : shown) {
+    const a = aToZ ? null : itemAisle(r.item, store)
     const k = a === null ? "none" : aisleKey(a)
     const g = byAisle.get(k) ?? { aisle: a, rows: [] }
     g.rows.push(r)
     byAisle.set(k, g)
   }
-  const groups = [
-    ...[...byAisle.entries()]
-      .sort(([, x], [, y]) => compareAisles(store, x.aisle, y.aisle))
-      .map(([key, g]) => ({ key, name: store?.noAisleNumbers ? "A to Z" : aisleTitle(g.aisle), label: aisleLabel(store, g.aisle), rows: g.rows })),
-    { key: "elsewhere", name: store ? `Not at ${store.name.split(",")[0]}` : "Other", label: undefined, rows: shown.filter((r) => store && !soldAt(r.item, store)) },
-  ].filter((g) => g.rows.length)
+  const groups = [...byAisle.entries()]
+    .sort(([, x], [, y]) => compareAisles(store, x.aisle, y.aisle))
+    .map(([key, g]) => ({ key, name: aToZ ? "A to Z" : aisleTitle(g.aisle), label: aisleLabel(store, g.aisle), rows: g.rows }))
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 min-w-0 flex-1">
+      <FilterSidebar footer="The phone has its own Shop at, so picking here doesn't change it.">
+        <FilterChecks
+          label="Shop at"
+          value={f.stores}
+          onChange={(v) => set("stores", v)}
+          allLabel="All stores"
+          allCount={count("stores", () => true)}
+          options={[
+            ...db.stores.map((s) => ({ value: s.id, label: s.name, count: count("stores", (r) => setTo(r.item, s.id)) })),
+            { value: NO_STORE, label: "No store", count: count("stores", (r) => !r.item.where?.length), alone: true },
+          ]}
+        />
+        <FilterGroup
+          label="Show"
+          value={f.group}
+          onChange={(v) => set("group", v)}
+          options={(Object.keys(groupNames) as Group[]).map((k) => ({ value: k, label: groupNames[k], count: count("group", (r) => r.group === k) }))}
+        />
+        <FilterGroup<Stock>
+          label="Stock"
+          value={f.stock}
+          onChange={(v) => set("stock", v)}
+          options={[
+            { value: "low", label: "Low", count: count("stock", (r) => stockOf(r.item) === "low") },
+            { value: "out", label: "Out", count: count("stock", (r) => stockOf(r.item) === "out") },
+          ]}
+        />
+        {/* Neither picked shows ordered items with the rest. The phone has only show and hide. */}
+        <FilterGroup<Ordered>
+          label="Ordered"
+          value={f.ordered}
+          onChange={(v) => set("ordered", v)}
+          options={[
+            { value: "only", label: "Only ordered", count: count("ordered", (r) => !!r.item.ordered) },
+            { value: "hide", label: "Hide ordered", count: count("ordered", (r) => !r.item.ordered) },
+          ]}
+        />
+      </FilterSidebar>
+
       <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-7">
+        {/* The total sits here; the panel on the right and the header's Add to list went (Isaac, 31 Dec 2026). The Add to list panel still opens from an empty list. */}
         <PageTitle
           title="Shopping list"
-          subtitle={rows.length ? `${plural(rows.length, "item")}, in aisle order for ${store?.name ?? "your store"}. Change an amount here and it updates on your phone at its next sync.` : "Nothing to buy right now."}
+          subtitle={<span className="block max-w-[52ch]">{allRows.length ? `${plural(shown.length, "item")} ${forText}, ${orderText}.${hiddenText}` : "Nothing to buy right now."}</span>}
         >
-          {rows.length > 0 && (
-            <div className="flex w-full items-center justify-between gap-3">
-            <FilterChips<Group>
-              aria-label="Show"
-              value={group}
-              onValueChange={setGroup}
-              options={[
-                { value: "all", label: "All", count: rows.length },
-                { value: "staples", label: "Staples", count: counts.staples },
-                { value: "recipes", label: "For recipes", count: counts.recipes },
-                { value: "added", label: "Added", count: counts.added },
-              ]}
-            />
-            {/* The same control as the Pantry page; counts follow the Show choice. */}
-            <Segmented
-              label="Stock"
-              className="w-auto"
-              value={stock}
-              onChange={setStock}
-              options={[
-                { value: "all", label: `All ${inGroup.length}` },
-                { value: "low", label: `Low ${inGroup.filter((r) => statusOf(r) === "low").length}` },
-                { value: "out", label: `Out ${inGroup.filter((r) => statusOf(r) === "out").length}` },
-                { value: "ordered", label: `Ordered ${inGroup.filter((r) => statusOf(r) === "ordered").length}` },
-              ]}
-            />
+          {allRows.length > 0 && (
+            <div className="ml-auto flex flex-col items-end gap-1 text-right">
+              <span className="flex items-center gap-1.5">
+                {total.approximate && (
+                  <EstimateMark className="mr-0" tip={`Approximate: ${[total.estimated ? "includes estimated prices" : "", total.unpriced ? "items without a price aren't counted" : ""].filter(Boolean).join(", and ")}`} />
+                )}
+                <Eyebrow>{["Estimated total", ...filterNames].join(" · ")}</Eyebrow>
+              </span>
+              <span className="text-3xl leading-none font-semibold tabular-nums">{money(total.pence)}</span>
+              <span className="text-xs text-muted-foreground">
+                {[
+                  plural(shown.length, "item"),
+                  total.unpriced ? `${total.unpriced} without a price, not counted` : "",
+                  total.estimated ? plural(total.estimated, "estimated price") : "",
+                  !total.approximate ? "prices from your pantry" : "",
+                ].filter(Boolean).join(" · ")}
+              </span>
             </div>
           )}
         </PageTitle>
 
-        {rows.length === 0 ? (
+        {allRows.length === 0 ? (
           <NothingToBuy />
+        ) : shown.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing matches these filters. Change them on the left to see more.</p>
         ) : (
           <Table>
             <TableHeader>
@@ -243,72 +306,7 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
             </TableBody>
           </Table>
         )}
-        {rows.length > 0 && shown.length === 0 && (
-          <p className="text-sm text-muted-foreground">Nothing here is {stock === "out" ? "out of stock" : stock === "ordered" ? "ordered" : "low"}.</p>
-        )}
       </div>
-
-      <aside className="flex w-[340px] shrink-0 flex-col gap-7 overflow-y-auto border-l border-border bg-muted/50 px-6 py-7">
-        <div className="flex flex-col gap-1">
-          <span className="flex items-center gap-1.5">
-            {total.approximate && (
-              <EstimateMark className="mr-0" tip={`Approximate: ${[total.estimated ? "includes estimated prices" : "", total.unpriced ? "items without a price aren't counted" : ""].filter(Boolean).join(", and ")}`} />
-            )}
-            <Eyebrow>{["Estimated total", ...filterNames].join(" · ")}</Eyebrow>
-          </span>
-          <span className="text-[44px] leading-none font-semibold tabular-nums">{money(total.pence)}</span>
-          <span className="text-xs text-muted-foreground">
-            {[
-              plural(shown.length, "item"),
-              total.unpriced ? `${total.unpriced} without a price, not counted` : "",
-              total.estimated ? plural(total.estimated, "estimated price") : "",
-              !total.approximate ? "prices from your pantry" : "",
-            ].filter(Boolean).join(" · ")}
-          </span>
-        </div>
-        <div className="flex flex-col text-sm">
-          {[
-            ["Staples below minimum", counts.staples],
-            ["For recipes you want to cook", counts.recipes],
-            ["Added by you or Claude", counts.added],
-          ].map(([k, v]) => (
-            <div key={k} className="flex justify-between border-b border-border py-2.5">
-              <span>{k}</span>
-              <span className="font-semibold tabular-nums">{v}</span>
-            </div>
-          ))}
-        </div>
-        <div className="flex flex-col gap-2">
-          <Eyebrow>Shop at</Eyebrow>
-          {db.stores.map((s) => {
-            const count = rows.filter((r) => soldAt(r.item, s)).length
-            const on = s.id === store?.id
-            return (
-              <button
-                key={s.id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setStoreId(s.id)}
-                className={cn("flex items-center justify-between gap-3 border px-4 py-3 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50", on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:bg-muted")}
-              >
-                <span className="font-semibold">{s.name}</span>
-                <span className={cn("shrink-0 text-xs", on ? "text-primary-foreground/70" : "text-muted-foreground")}>{plural(count, "item")} · {s.noAisleNumbers ? "A to Z" : storeAisles(s, Object.values(items)).length ? "aisles known" : "no aisles yet"}</span>
-              </button>
-            )
-          })}
-          <span className="text-xs text-muted-foreground">Sets the aisle order of this list. The phone picks its own store when you start a shop.</span>
-        </div>
-        <div className="mt-auto flex flex-col gap-3">
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            <SmartphoneIcon className="size-3.5" />
-            On your phone. Last synced {isToday(phoneSyncedAt) ? "today" : shortDate(phoneSyncedAt)}, {timeText(phoneSyncedAt)}
-          </span>
-          <Button variant="outline" className="border-primary bg-background" onClick={() => navigate({ name: "list", add: true })}>
-            <PlusIcon />
-            Add to list
-          </Button>
-        </div>
-      </aside>
 
       <AddToList open={!!route.add} onClose={() => navigate({ name: "list" })} />
       <ItemPanel id={route.item} onClose={() => navigate({ name: "list" })} />

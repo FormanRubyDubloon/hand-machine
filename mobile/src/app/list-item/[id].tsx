@@ -10,6 +10,7 @@ import { aisleTitle, itemAisle, tagsOf } from "../../../../prototypes/pantry-app
 import { useStore } from "../../data/store"
 import { removeFromList, removeQuestion, restoreTicks, setToGet, skip, tickAll, untick } from "../../logic/actions"
 import { asksForAisle, gotPopupText, rowsOf } from "../../logic/list"
+import { oneStore } from "../../logic/shop-at"
 import { Button, Press } from "../../ui/kit"
 import { font, radius, useColours } from "../../ui/theme"
 
@@ -31,11 +32,11 @@ export default function ListItemSheet() {
     )
   }
 
-  const store = state.stores.find((s) => s.id === state.storeId) ?? state.stores[0]
+  const store = oneStore(state)
   const aisle = itemAisle(item, store)
   const tags = tagsOf(item).map((t) => state.categories.find((k) => k.id === t)?.name).filter(Boolean)
-  // The aisle in this store, then its tags. A store with no aisle numbers shows only the tags.
-  const where = [store?.noAisleNumbers ? null : aisleTitle(aisle), ...tags].filter(Boolean).join(" · ")
+  // The aisle in this store, then its tags. A store with no aisle numbers, or a list for several stores, shows only the tags.
+  const where = [!store || store.noAisleNumbers ? null : aisleTitle(aisle), ...tags].filter(Boolean).join(" · ")
   const notInPantry = !!row.isNew && item.inStock - row.got <= 0
 
   const close = () => router.back()

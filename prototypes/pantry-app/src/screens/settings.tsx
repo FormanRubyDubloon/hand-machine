@@ -220,7 +220,7 @@ function StoresAndAisles({ initialStore }: { initialStore?: string }) {
                 <p className="py-3 text-sm text-muted-foreground">None yet. When you tick something off on the phone here, it asks which aisle it was in, and the aisles fill in.</p>
               )}
               <span className="pt-2 text-xs text-muted-foreground">
-                Labels show with the aisle on the shopping list. To move an item to another aisle, open it and change its aisle for {shortStore(store)}.
+                Labels show with the aisle on the shopping list. To move an item to another aisle, open it, choose {shortStore(store)} as one of its stores, and change its aisle.
               </span>
             </div>
 

@@ -340,7 +340,8 @@ export function FilterGroup<T extends string>({
 
 /**
  * A sidebar group where several options can be ticked at once; an item matching any of them shows.
- * The first row, All, is ticked when nothing else is, and ticking it clears the rest.
+ * The first row, All, is ticked when nothing else is, and ticking it clears the rest. An option marked `alone` can't
+ * be combined: ticking it clears the others, and ticking another clears it.
  */
 export function FilterChecks<T extends string>({
   label,
@@ -348,13 +349,16 @@ export function FilterChecks<T extends string>({
   value,
   onChange,
   allCount,
+  allLabel = "All",
 }: {
   label: string
-  options: FilterOption<T>[]
+  options: (FilterOption<T> & { alone?: boolean })[]
   value: T[]
   onChange: (v: T[]) => void
   allCount: number
+  allLabel?: string
 }) {
+  const tick = (o: { value: T; alone?: boolean }) => (o.alone ? [o.value] : [...value.filter((v) => !options.find((x) => x.value === v)?.alone), o.value])
   const row = (key: string, text: React.ReactNode, count: number, on: boolean, toggle: () => void) => (
     <label
       key={key}
@@ -373,10 +377,10 @@ export function FilterChecks<T extends string>({
   return (
     <div className="flex flex-col gap-1" role="group" aria-label={label}>
       <Eyebrow className="px-3 pb-1">{label}</Eyebrow>
-      {row("all", "All", allCount, value.length === 0, () => onChange([]))}
+      {row("all", allLabel, allCount, value.length === 0, () => onChange([]))}
       {options.map((o) =>
-        row(o.value, <span className="flex items-center gap-2">{o.icon}{o.label}</span>, o.count, value.includes(o.value), () =>
-          onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value]),
+        row(o.value, o.icon ? <span className="flex items-center gap-2">{o.icon}{o.label}</span> : <span title={o.label}>{o.label}</span>, o.count, value.includes(o.value), () =>
+          onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : tick(o)),
         ),
       )}
     </div>
