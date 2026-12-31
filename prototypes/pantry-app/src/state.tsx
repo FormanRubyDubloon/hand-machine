@@ -15,7 +15,7 @@ import { href } from "./router"
 import type { CategoryColour, CategoryIcon } from "../../shared/src/category-look"
 import {
   amountOf, cap, factsOf, hasTag, haveText, tagsOf, withAisle, withTags, unitText, nameList, isBulk, isToday, lower, needOf, normalise, openUnit, plural, settle, todayIso, unitsOf, withStock, withUnits,
-  type Counts, type Db, type HistoryEntry, type Item, type Items, type Recipe, type Snapshot, type Store, type Who,
+  type Corrected, type Fact, type Counts, type Db, type HistoryEntry, type Item, type Items, type Recipe, type Snapshot, type Store, type Who,
 } from "./model"
 
 type S = { db: Db; items: Items }
@@ -125,6 +125,8 @@ function diffSnapshot(prev: S, next: S): Snapshot {
 type EntryInput = { who?: Who; title: string | ((undo: Snapshot, next: S) => string); detail?: string | ((undo: Snapshot, next: S) => string); itemIds?: string[]; recipeId?: string; key?: string
   /** How it counts for Insights (factsOf in the model). A `stock:` key counts as stock without saying so. */
   counts?: Counts
+  /** Facts given outright, for a change that isn't to stock (a purchase put right in Spending). */
+  facts?: Fact[]
 }
 
 /** What changed between two versions of an item, for History. */
@@ -218,7 +220,7 @@ function usePantryState() {
       }
       // Facts from the first "before" of a merged run to now, so taps that undo each other net out.
       const counts = input.counts ?? (input.key?.startsWith("stock:") ? { as: "stock" as const } : undefined)
-      const facts = counts ? factsOf(undo.items, next.items, counts) : []
+      const facts = input.facts ?? (counts ? factsOf(undo.items, next.items, counts) : [])
       if (facts.length) entry.facts = facts
       return { ...next, db: { ...next.db, history: [entry, ...(merge ? prev.db.history.slice(1) : prev.db.history)] } }
     })
@@ -250,6 +252,12 @@ function usePantryState() {
 
   const actions = {
     commit,
+
+    // ----- spending -----
+    /** Puts a purchase right (History's Spending tab). Only the record: the item, its price and its stock stay as they are. */
+    correctPurchase(fact: Corrected, name: string, detail: string) {
+      return commit((s) => ({ ...s }), { title: `Changed a purchase: ${lower(name)}`, detail, itemIds: [fact.itemId], facts: [fact] })
+    },
 
     // ----- stock -----
     setStock(id: string, n: number) {

@@ -21,7 +21,7 @@ const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { da
 const pounds = (pence: number) => (Math.abs(pence) >= 10000 ? `£${Math.round(pence / 100)}` : money(pence))
 
 /** Every entry with facts: Supabase's, then this browser's own (newer, perhaps not yet synced) by id. */
-function useFactRows() {
+export function useFactRows() {
   const { db } = usePantry()
   const [remote, setRemote] = React.useState<FactRow[] | null>(null)
   const [error, setError] = React.useState<string>()

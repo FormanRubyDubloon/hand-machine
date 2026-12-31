@@ -1,7 +1,7 @@
 // Insights (27 Nov 2026): the facts a change leaves on its History entry, and the sums Home's Insights view shows.
 import { describe, expect, it } from "vitest"
 import { factsOf, normalise, type Item } from "../../pantry-app/src/model"
-import { insights, paceText, periodStart, type FactRow } from "../../pantry-app/src/insights-model"
+import { correction, editOf, firstSpendMonth, insights, paceText, periodStart, spending, type FactRow } from "../../pantry-app/src/insights-model"
 
 const item = (over: Partial<Item> = {}): Item =>
   normalise({ id: "eggs", name: "Eggs", type: "counted", target: 6, inStock: 6, categoryId: "dairy", where: [], price: 30, ...over })
@@ -112,5 +112,122 @@ describe("insights", () => {
 
   it("has nothing before the first fact", () => {
     expect(insights([], items, "week", now)).toMatchObject({ since: null, weekAverage: 0, spent: { pence: 0 } })
+  })
+})
+
+describe("spending, for History's Spending tab", () => {
+  const items = {
+    eggs: item({ where: ["sains", "tesco"] }),
+    milk: item({ id: "milk", name: "Milk", where: ["lidl"] }),
+    kelp: item({ id: "kelp", name: "Kelp", where: [] }),
+  }
+  const on = (d: number, h = 10, m = 11) => new Date(2026, m, d, h).toISOString()
+  const buy = (id: string, at: string, itemId: string, qty: number, pence?: number, more = {}): FactRow => ({ id, at, facts: [{ kind: "bought", itemId, qty, pence, ...more }] })
+  const dec = new Date(2026, 11, 1)
+
+  it("lists days newest first, with a trip for each store, and matches Insights' total", () => {
+    const rows = [
+      buy("1", on(3), "eggs", 2, 300, { storeId: "sains", shopId: "a" }),
+      buy("2", on(3, 11), "milk", 1, 120, { estimate: true }), // no store recorded, but it has just one
+      buy("3", on(10), "eggs", 10, 1500), // two stores, so it isn't known
+      buy("4", on(10), "kelp", 1),
+      buy("5", on(30, 10, 10), "eggs", 1, 150, { storeId: "sains" }), // November
+    ]
+    const s = spending(rows, items, dec)
+    expect(s).toMatchObject({ pence: 1920, estimated: 1, unpriced: 1 })
+    expect(s.days.map((d) => [new Date(d.day).getDate(), d.trips.map((t) => [t.storeId, t.pence])])).toEqual([[10, [[null, 1500]]], [3, [["lidl", 120], ["sains", 300]]]])
+    expect(s.pence).toBe(insights(rows, items, "month", new Date(2026, 11, 31)).spent.pence)
+    expect(firstSpendMonth(rows)).toEqual(new Date(2026, 10, 1))
+  })
+
+  it("keeps things within three hours of the last in one trip, and starts another after that", () => {
+    const tesco = { storeId: "tesco" }
+    const rows = [
+      buy("1", on(3, 9), "eggs", 1, 150, tesco),
+      buy("2", on(3, 12), "eggs", 1, 150, tesco),
+      buy("3", on(3, 14), "kelp", 1, 200, tesco), // five hours after the first, two after the last
+      buy("4", on(3, 18), "eggs", 1, 150, tesco),
+      buy("5", on(4, 23), "eggs", 1, 150, tesco),
+      buy("6", on(5, 1), "kelp", 1, 200, tesco), // past midnight, same trip
+    ]
+    const s = spending(rows, items, dec)
+    expect(s.days.map((d) => d.trips.map((t) => [t.at, t.pence]))).toEqual([[[on(4, 23), 350]], [[on(3, 18), 150], [on(3, 9), 500]]])
+    expect(s.days[1].trips[1].lines).toMatchObject([{ itemId: "eggs", qty: 2, each: 150 }, { itemId: "kelp", qty: 1 }])
+  })
+
+  it("takes back a tick from the trip it was bought on", () => {
+    const rows = [
+      buy("1", on(3, 10), "eggs", 3, 450, { storeId: "sains", shopId: "a" }),
+      buy("2", on(3, 10), "milk", 1, 120, { shopId: "a" }),
+      buy("3", on(3, 11), "milk", -1, -120, { shopId: "a" }),
+      buy("4", on(4, 9), "eggs", -1, -150, { shopId: "a" }), // next day, with no store picked by then
+    ]
+    const s = spending(rows, items, dec)
+    expect(s.days).toHaveLength(1)
+    expect(s.days[0].trips).toMatchObject([{ storeId: "sains", pence: 300, lines: [{ qty: 2, pence: 300, each: 150 }] }])
+  })
+
+  it("doesn't give a price each when they differed, and counts only the ones with no price", () => {
+    const rows = [buy("1", on(3, 10), "milk", 1, 120), buy("2", on(3, 11), "milk", 1, 140), buy("3", on(2), "kelp", 1), buy("4", on(2, 12), "kelp", 1, 200)]
+    const [milk, kelp] = spending(rows, items, dec).days.map((d) => d.trips[0].lines[0])
+    expect(milk).toMatchObject({ qty: 2, pence: 260 })
+    expect(milk.each).toBeUndefined()
+    expect(kelp).toMatchObject({ qty: 2, pence: 200, unpriced: 1 })
+  })
+
+  describe("putting a purchase right", () => {
+    const now = new Date(2026, 11, 31, 12)
+    const tick = buy("1", on(3, 10), "eggs", 2, 300, { storeId: "sains", shopId: "a", estimate: true })
+    const other = buy("2", on(5, 17), "kelp", 1, 200, { storeId: "tesco" })
+    const lineIn = (rows: FactRow[], id = "eggs") => spending(rows, items, dec).days.flatMap((d) => d.trips.flatMap((t) => t.lines.map((l) => ({ l, storeId: t.storeId })))).find((x) => x.l.itemId === id)!
+    const fix = (rows: FactRow[], id: string, change: object, itemId = "eggs", at = on(20)): FactRow => {
+      const { l, storeId } = lineIn(rows, itemId)
+      return { id, at, facts: [correction(l, { ...editOf(l, storeId), ...change }, rows, items, now)] }
+    }
+
+    it("replaces the purchase everywhere, and undoing it brings the purchase back", () => {
+      const c = fix([tick, other], "c", { qty: 3, each: 120 })
+      const s = spending([tick, other, c], items, dec)
+      expect(s).toMatchObject({ pence: 560, estimated: 0 })
+      expect(insights([tick, other, c], items, "month", now).spent.pence).toBe(560)
+      expect(spending([tick, other, { ...c, undone: true }], items, dec).pence).toBe(500)
+      expect(spending([{ ...tick, undone: true }, other, c], items, dec).pence).toBe(200) // the tick-off itself undone
+    })
+
+    it("keeps the total and the estimate mark when only the store changes", () => {
+      expect(lineIn([tick, fix([tick], "c", { storeId: "tesco" })])).toMatchObject({ storeId: "tesco", l: { qty: 2, pence: 300, estimate: true } })
+    })
+
+    it("changes the unit without changing what was paid, and keeps it through later edits", () => {
+      const c1 = fix([tick], "c1", { unit: ["box", "boxes"] })
+      expect(lineIn([tick, c1]).l).toMatchObject({ unit: ["box", "boxes"], qty: 2, pence: 300, estimate: true })
+      expect(lineIn([tick, c1, fix([tick, c1], "c2", { qty: 1 }, "eggs", on(21))]).l).toMatchObject({ unit: ["box", "boxes"], qty: 1, pence: 150 })
+      // Eggs by the box and eggs on their own stay apart, even on one trip.
+      const loose = buy("4", on(3, 11), "eggs", 1, 40, { storeId: "sains" })
+      expect(spending([tick, c1, loose], items, dec).days[0].trips[0].lines).toHaveLength(2)
+    })
+
+    it("joins that day's trip to the store when the date moves, or keeps its time", () => {
+      const joined = spending([tick, other, fix([tick, other], "c", { storeId: "tesco", day: "2026-12-05" })], items, dec)
+      expect(joined.days).toHaveLength(1)
+      expect(joined.days[0].trips).toMatchObject([{ storeId: "tesco", pence: 500 }])
+      expect(lineIn([tick, fix([tick], "c", { day: "2026-12-08" })]).l.at).toBe(on(8, 10))
+    })
+
+    it("corrects a correction, without counting any of them twice", () => {
+      const c1 = fix([tick], "c1", { each: 100 })
+      const c2 = fix([tick, c1], "c2", { each: 90 }, "eggs", on(21))
+      expect(spending([tick, c1, c2], items, dec).pence).toBe(180)
+      expect(spending([tick, { ...c1, undone: true }, c2], items, dec).pence).toBe(180)
+      expect(spending([tick, c1, { ...c2, undone: true }], items, dec).pence).toBe(200)
+      // Two devices, each correcting the first tick without having seen the other: the newer wins.
+      expect(spending([tick, c1, fix([tick], "c3", { each: 50 }, "eggs", on(22))], items, dec).pence).toBe(100)
+    })
+
+    it("adds a missing price, and can say the store isn't known even when the item has just one", () => {
+      const milk = buy("m", on(3), "milk", 1)
+      expect(spending([milk, fix([milk], "c", { each: 145 }, "milk")], items, dec)).toMatchObject({ pence: 145, unpriced: 0 })
+      expect(lineIn([milk, fix([milk], "c", { storeId: null }, "milk")], "milk").storeId).toBeNull()
+    })
   })
 })

@@ -1,6 +1,6 @@
 // Insights (27 Nov 2026, claude/insights-plan.md): the sums behind Home's Insights view, from the facts on History
 // entries. Pure (no React, no browser), so it's tested in Node (claude-connection/test/insights.test.ts).
-import { tagsOf, unitWord, type Fact, type Item, type Items, type Who } from "./model"
+import { tagsOf, unitWord, type Corrected, type Fact, type Item, type Items, type Who } from "./model"
 
 /** A History entry, as far as Insights needs it. */
 export type FactRow = { id: string; at: string; who?: Who; undone?: boolean; facts?: Fact[] | null }
@@ -27,7 +27,8 @@ export function previousStart(p: Period, now = new Date()): Date {
 }
 
 type Dated<F> = F & { at: string }
-type Bought = Dated<Extract<Fact, { kind: "bought" }>>
+/** `entries`: the History entries it comes from. A null store was set to not known by hand. */
+type Bought = Dated<Omit<Extract<Fact, { kind: "bought" }>, "storeId"> & { storeId?: string | null; unit?: Corrected["unit"]; entries: string[] }>
 type Threw = Dated<Extract<Fact, { kind: "threw" }>>
 
 export type Insights = {
@@ -46,9 +47,39 @@ export type Insights = {
   pace: { itemId: string; text: string }[]
 }
 
-/** All the facts from entries that aren't undone, each with its entry's time. */
-export function factsIn(rows: FactRow[]): Dated<Fact>[] {
-  return rows.filter((r) => !r.undone && r.facts?.length).flatMap((r) => r.facts!.map((f) => ({ ...f, at: r.at })))
+type Other = Dated<Exclude<Fact, { kind: "bought" | "corrected" }>>
+
+/**
+ * All the facts from entries that aren't undone, each with its entry's time. A corrected purchase comes back as what
+ * was bought, at its own date, in place of the ones it stands in for. The newest correction of a purchase wins, and one
+ * whose tick-offs have all been undone goes with them.
+ */
+export function factsIn(rows: FactRow[]): (Bought | Other)[] {
+  const key = (entry: string, itemId: string) => `${entry} ${itemId}`
+  // Whether each entry's purchase still stands, for corrections to check.
+  const live = new Map<string, boolean>()
+  const corrections: { row: FactRow; fact: Corrected }[] = []
+  for (const row of rows) for (const fact of row.facts ?? []) {
+    if (fact.kind === "bought") live.set(key(row.id, fact.itemId), !row.undone)
+    if (fact.kind === "corrected" && !row.undone) corrections.push({ row, fact })
+  }
+  const replaced = new Set<string>()
+  const out: (Bought | Other)[] = []
+  for (const { row, fact } of corrections.sort((a, b) => Date.parse(b.row.at) - Date.parse(a.row.at))) {
+    const { kind: _kind, of, on, ...rest } = fact
+    const keys = of.map((id) => key(id, fact.itemId))
+    const stale = replaced.has(key(row.id, fact.itemId)) || keys.some((k) => replaced.has(k))
+    for (const k of keys) replaced.add(k)
+    const known = keys.filter((k) => live.has(k))
+    if (stale || (known.length > 0 && !known.some((k) => live.get(k)))) continue
+    out.push({ ...rest, kind: "bought", at: on, entries: [row.id, ...of] })
+  }
+  for (const row of rows) for (const fact of (!row.undone && row.facts) || []) {
+    if (fact.kind === "corrected") continue
+    if (fact.kind !== "bought") out.push({ ...fact, at: row.at })
+    else if (!replaced.has(key(row.id, fact.itemId))) out.push({ ...fact, at: row.at, entries: [row.id] })
+  }
+  return out
 }
 
 const between = (at: string, from: Date, to?: Date) => {
@@ -166,5 +197,147 @@ export function insights(rows: FactRow[], items: Items, period: Period, now = ne
     byTag: [...byTag].map(([tagId, pence]) => ({ tagId, pence })).filter((t) => t.pence > 0).sort((a, b) => b.pence - a.pence),
     usedMost: [...used].map(([itemId, qty]) => ({ itemId, qty })).filter((u) => u.qty > 0).sort((a, b) => b.qty - a.qty).slice(0, 5),
     pace: pace.slice(0, 4),
+  }
+}
+
+// ---------- History's Spending tab (31 Dec 2026) ----------
+
+/** One thing bought on one trip. `qty` below 0 is a tick taken back when what it was for can't be found. */
+export type SpendLine = {
+  itemId: string
+  /** When it was last bought on the trip. */
+  at: string
+  /** The History entries it comes from, and the phone's shop, for a correction. */
+  entries: string[]
+  shopId?: string
+  /** What it was counted in, if put right by hand (null for the thing itself); otherwise it's the item's unit. */
+  unit?: Corrected["unit"]
+  qty: number
+  pence: number
+  /** The price of one, when every one cost the same. */
+  each?: number
+  estimate: boolean
+  /** How many had no price, so aren't in `pence`. */
+  unpriced: number
+}
+/** Things bought at one store within a few hours. `storeId` is null when the store isn't known. */
+export type SpendTrip = { storeId: string | null; at: string; pence: number; estimated: number; unpriced: number; lines: SpendLine[] }
+export type Spending = { pence: number; estimated: number; unpriced: number; days: { day: string; trips: SpendTrip[] }[] }
+
+/** Something bought this long after the last thing from the same store starts a new trip. */
+export const TRIP_GAP_MS = 3 * 3_600_000
+
+/** Midnight on the 1st of the month of the first thing bought, or null when nothing has been. */
+export function firstSpendMonth(rows: FactRow[]): Date | null {
+  const first = factsIn(rows).filter((f) => f.kind === "bought").reduce<number | null>((a, f) => (a === null ? Date.parse(f.at) : Math.min(a, Date.parse(f.at))), null)
+  return first === null ? null : periodStart("month", new Date(first))
+}
+
+/**
+ * What was bought in a month, by day, newest first (Isaac, 31 Dec 2026). Under a day, things from the same store
+ * within TRIP_GAP_MS of each other are one trip, with its lines in the order they were bought; a trip past midnight
+ * stays on the day it began. The store is the one recorded at the time, or the item's only store. The total is the
+ * same as Insights' spend for that month. A tick taken back comes off the line it was on.
+ */
+export function spending(rows: FactRow[], items: Items, month: Date): Spending {
+  const from = new Date(month.getFullYear(), month.getMonth(), 1)
+  const to = new Date(month.getFullYear(), month.getMonth() + 1, 1)
+  const bought = factsIn(rows)
+    .filter((f): f is Bought => f.kind === "bought" && between(f.at, from, to))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  type Line = SpendLine & { day: string; shops: Set<string>; rates: number[] }
+  const trips: { storeId: string | null; at: string; last: number; lines: Line[] }[] = []
+  for (const f of bought) {
+    const where = items[f.itemId]?.where ?? []
+    // Null is not known, set by hand, so the item's own store doesn't come into it.
+    const storeId = f.storeId !== undefined ? f.storeId : (where.length === 1 ? where[0] : null)
+    const time = Date.parse(f.at)
+    const day = new Date(f.at).toDateString()
+    // Taken back: off the newest line it could have come from, even if the store picked has changed since.
+    let line = f.qty < 0
+      ? trips.flatMap((t) => t.lines).filter((l) => l.itemId === f.itemId && l.qty > 0 && (l.day === day || (!!f.shopId && l.shops.has(f.shopId)))).at(-1)
+      : undefined
+    if (!line) {
+      let trip = trips.filter((t) => t.storeId === storeId && time - t.last <= TRIP_GAP_MS).at(-1)
+      if (!trip) trips.push((trip = { storeId, at: f.at, last: time, lines: [] }))
+      trip.last = time
+      line = trip.lines.find((l) => l.itemId === f.itemId && l.unit?.[0] === f.unit?.[0] && (l.unit === null) === (f.unit === null))
+      if (!line) trip.lines.push((line = { itemId: f.itemId, at: f.at, entries: [], shopId: f.shopId, ...(f.unit !== undefined ? { unit: f.unit } : {}), day, qty: 0, pence: 0, estimate: false, unpriced: 0, shops: new Set(), rates: [] }))
+    }
+    line.qty += f.qty
+    line.entries.push(...f.entries)
+    if (f.qty > 0) line.at = f.at
+    if (f.shopId) line.shops.add(f.shopId)
+    if (f.pence === undefined) line.unpriced += f.qty
+    else {
+      line.pence += f.pence
+      line.rates.push(f.pence / f.qty)
+      if (f.estimate) line.estimate = true
+    }
+  }
+  const days = new Map<string, SpendTrip[]>()
+  let [pence, estimated, unpriced] = [0, 0, 0]
+  for (const t of trips.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
+    // Bought and taken back leaves nothing to show. A price changed in between leaves pence, so that stays.
+    const lines = t.lines.filter((l) => l.qty !== 0 || l.pence !== 0).map(({ day: _day, shops: _shops, rates, ...l }): SpendLine => {
+      const same = !l.unpriced && rates.length > 0 && rates.every((r) => Math.abs(r - rates[0]) < 1)
+      return { ...l, unpriced: Math.max(0, l.unpriced), ...(same ? { each: Math.round(rates[0]) } : {}) }
+    })
+    if (!lines.length) continue
+    const trip = { storeId: t.storeId, at: t.at, pence: sum(lines.map((l) => l.pence)), estimated: lines.filter((l) => l.estimate).length, unpriced: lines.filter((l) => l.unpriced > 0).length, lines }
+    pence += trip.pence
+    estimated += trip.estimated
+    unpriced += trip.unpriced
+    const day = new Date(t.at).toDateString()
+    days.set(day, [...(days.get(day) ?? []), trip])
+  }
+  return { pence, estimated, unpriced, days: [...days].map(([day, ts]) => ({ day, trips: ts })) }
+}
+
+/** What you can put right about a purchase. `day` is YYYY-MM-DD, local; `each` is the price of one, or none. `unit` is as in Corrected. */
+export type PurchaseEdit = { storeId: string | null; day: string; qty: number; each?: number; unit?: Corrected["unit"] }
+
+const two = (n: number) => String(n).padStart(2, "0")
+/** A time's local day, for a date field. */
+export const dayOf = (at: string) => {
+  const d = new Date(at)
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+}
+
+/** A purchase as the form shows it. Ones bought at different prices show the average. */
+export function editOf(line: SpendLine, storeId: string | null): PurchaseEdit {
+  const priced = line.qty - line.unpriced
+  return { storeId, day: dayOf(line.at), qty: line.qty, each: line.each ?? (line.pence && priced > 0 ? Math.round(line.pence / priced) : undefined), unit: line.unit }
+}
+
+/** The line's total for an edit: as it was when neither the price nor the number changed, so rounding can't move it. */
+export function editTotal(line: SpendLine, edit: PurchaseEdit): number | undefined {
+  const was = editOf(line, null)
+  if (edit.each === was.each && edit.qty === was.qty && !line.unpriced) return line.pence
+  return edit.each === undefined ? undefined : edit.each * edit.qty
+}
+
+/**
+ * The correction for an edited purchase. It keeps its time of day on a new date, unless there's already a trip to that
+ * store that day: then it joins it. A price set by hand isn't an estimate.
+ */
+export function correction(line: SpendLine, edit: PurchaseEdit, rows: FactRow[], items: Items, now = new Date()): Corrected {
+  const was = editOf(line, null)
+  let on = line.at
+  if (edit.day !== was.day) {
+    const [y, m, d] = edit.day.split("-").map(Number)
+    const day = new Date(y, m - 1, d)
+    const trip = spending(rows, items, day).days.find((x) => x.day === day.toDateString())?.trips.find((t) => t.storeId === edit.storeId)
+    const t = new Date(line.at)
+    const same = new Date(y, m - 1, d, t.getHours(), t.getMinutes(), t.getSeconds())
+    on = trip?.at ?? new Date(Math.min(same.getTime(), now.getTime())).toISOString()
+  }
+  const pence = editTotal(line, edit)
+  return {
+    kind: "corrected", itemId: line.itemId, of: [...new Set(line.entries)], on, qty: edit.qty, storeId: edit.storeId,
+    ...(pence !== undefined ? { pence } : {}),
+    ...(pence !== undefined && line.estimate && edit.each === was.each ? { estimate: true } : {}),
+    ...(line.shopId ? { shopId: line.shopId } : {}),
+    ...(edit.unit !== undefined ? { unit: edit.unit } : {}),
   }
 }

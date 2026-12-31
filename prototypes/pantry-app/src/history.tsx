@@ -1,13 +1,16 @@
 // History (moved off Home on 27 Nov 2026, with the new Home design): a side panel opened from the clock in the
-// header, or Home's review bar. Filter by who, Undo and Revert for today's changes, and when the phone last synced.
+// header, or Home's review bar. Two tabs (Isaac, 31 Dec 2026): Activity (filter by who, Undo and Revert for today's
+// changes, and when the phone last synced) and Spending (spending.tsx).
 import * as React from "react"
 import { SmartphoneIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { FilterChips } from "@/components/ui/filter-chips"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { isToday, shortDate, timeText, type Db, type HistoryEntry, type Items, type Who } from "./model"
 import { href } from "./router"
 import { canRevert, canUndo, usePantry } from "./state"
 import { HistoryRow, SidePanel, type HistoryLinks } from "./components"
+import { Spending } from "./spending"
 
 const OPEN = "collca:history"
 /** Opens the History panel from anywhere (the header's clock, Home's review bar). */
@@ -39,13 +42,13 @@ function linksFor(entry: HistoryEntry, db: Db, items: Items): HistoryLinks | und
   return undefined
 }
 
-function History() {
+function Activity() {
   const { db, items, actions, phoneSyncedAt } = usePantry()
   const [who, setWho] = React.useState<"all" | Who>("all")
   const [shown, setShown] = React.useState(6)
   const entries = db.history.filter((h) => who === "all" || h.who === who)
   return (
-    <section aria-label="History" className="flex flex-col gap-3">
+    <section aria-label="Activity" className="flex flex-col gap-3">
       <FilterChips
         aria-label="Who made the change"
         value={who}
@@ -80,18 +83,39 @@ function History() {
   )
 }
 
+const tabClass = "px-0 text-xs font-semibold tracking-widest uppercase"
+const tabNote = "text-[13px] text-muted-foreground"
 
 /** Mounted once, in the shell. */
 export function HistoryPanel() {
   const [open, setOpen] = React.useState(false)
+  const [tab, setTab] = React.useState("activity")
   React.useEffect(() => {
-    const show = () => setOpen(true)
+    // Always opens on Activity: that's where Undo is.
+    const show = () => {
+      setTab("activity")
+      setOpen(true)
+    }
     window.addEventListener(OPEN, show)
     return () => window.removeEventListener(OPEN, show)
   }, [])
   return (
-    <SidePanel open={open} onClose={() => setOpen(false)} width={480} title="History" description="Undo works for today's changes.">
-      <History />
+    <SidePanel open={open} onClose={() => setOpen(false)} width={480} title="History">
+      <Tabs value={tab} onValueChange={setTab} className="gap-5">
+        <TabsList variant="line" className="-mt-3 h-10 gap-6 p-0">
+          <TabsTrigger value="activity" className={tabClass}>Activity</TabsTrigger>
+          <TabsTrigger value="spending" className={tabClass}>Spending</TabsTrigger>
+        </TabsList>
+        {/* Each tab's line sits under the tabs, not the title (Isaac, 31 Dec 2026). */}
+        <TabsContent value="activity" className="flex flex-col gap-4">
+          <p className={tabNote}>Undo works for today's changes.</p>
+          <Activity />
+        </TabsContent>
+        <TabsContent value="spending" className="flex flex-col gap-4">
+          <p className={tabNote}>What you've bought, at the price it was then.</p>
+          <Spending />
+        </TabsContent>
+      </Tabs>
     </SidePanel>
   )
 }
