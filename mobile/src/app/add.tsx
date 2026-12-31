@@ -52,7 +52,7 @@ export default function Add() {
       ? { title: `Got ${qty} ${name} on the phone`, detail: "Added to the list and ticked off", counts: { as: "shop" } }
       : { title: `Added ${qty} ${name} to the shopping list`, detail: "Added on the phone" })
     router.back()
-    // On the list, but not for the stores picked, so say where it went (31 Dec 2026).
+    // On the list, but not for the store picked, so say where it went (31 Dec 2026).
     const at = showsAt(i, state.shopAt) ? "" : ` It shows under ${orList(["All stores", ...(i.where.length ? state.stores.filter((s) => i.where.includes(s.id)).map((s) => s.name) : ["No store"])])}.`
     say(got ? `Added and ticked off: ${name}.` : `Added ${qty > 1 ? `${qty} ` : ""}${name} to the list.${at}`)
   }

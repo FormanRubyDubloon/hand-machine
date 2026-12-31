@@ -57,7 +57,7 @@ describe("guessing an item's aisle from its tags", () => {
 })
 
 describe("aisle guesses on the phone", () => {
-  const phone = (): PhoneState => ({ ...emptyState(), items: Object.fromEntries(pantry.map((i) => [i.id, i])), stores: [store, other], shopAt: ["tesco"] })
+  const phone = (): PhoneState => ({ ...emptyState(), items: Object.fromEntries(pantry.map((i) => [i.id, i])), stores: [store, other], shopAt: "tesco" })
 
   it("shows guesses for the store you're in until you say no", () => {
     const s = phone()

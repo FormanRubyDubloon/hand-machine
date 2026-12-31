@@ -1,5 +1,5 @@
 // LIST: one aisle at a time, in the order you walk the store you're in (PROTO-1 handoff, "List"), or one tag at a
-// time (Batch 4, 24 Nov 2026). With All stores, several or No store picked it's one A to Z list (31 Dec 2026). Tap the count to get one; hold it to get them all; tap the name for the item sheet.
+// time (Batch 4, 24 Nov 2026). With All stores or No store picked it's one A to Z list (31 Dec 2026). Tap the count to get one; hold it to get them all; tap the name for the item sheet.
 // Swipe sideways, or tap the heading for the Aisles and Tags menu, to move on. "Add item" sits under each heading's
 // rows; the button by the heading opens the list filters. Ticking adds to stock straight away and syncs by itself.
 // Ticking something with no aisle in this store asks which aisle it was in (the aisle sheet, /aisle).
@@ -12,14 +12,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { PhoneState } from "../../../data/state"
 import { TOAST_UNDO_MS, useStore } from "../../../data/store"
 import { useWhere } from "../../../data/where"
-import { chooseStores, restoreAll, restoreTicks, skipRows, tickAll, tickOne, tickRows, untick, clearShop } from "../../../logic/actions"
+import { chooseStore, restoreAll, restoreTicks, skipRows, tickAll, tickOne, tickRows, untick, clearShop } from "../../../logic/actions"
 import { homeSummary } from "../../../logic/home"
 import { asksForAisle, elsewhereText, filtersOn, leftAfter, leftOf, refreshShop, rowsOf, shopGroups, shownRows, storeRows, sortRows, tickedText, whereNext, type Row } from "../../../logic/list"
 import { Body, Button, Caption, Display, IconButton, Press } from "../../../ui/kit"
 import { ShopDone } from "../../../ui/shop-done"
 import { TagMark } from "../../../ui/tags"
 import { plural } from "../../../logic/phrases"
-import { onlyNoStore, shopAtText } from "../../../logic/shop-at"
+import { NO_STORE, shopAtText } from "../../../logic/shop-at"
 import { font, radius, space, useColours, useReduceMotion } from "../../../ui/theme"
 import { WhereCard } from "../../../ui/where-card"
 
@@ -44,7 +44,7 @@ export default function ListScreen() {
   const all = state.aisle === "all"
   const at = all ? 0 : Math.min(Math.max(0, state.aisle as number), Math.max(0, aisles.length - 1))
   const aisle = aisles[at]
-  // Everything on the list decides "empty"; what's for the stores picked decides "shop done"; what the filters let through
+  // Everything on the list decides "empty"; what's for the choice in Shop at decides "shop done"; what the filters let through
   // is what's shown.
   const allRows = rowsOf(state)
   const hereRows = storeRows(state)
@@ -231,7 +231,7 @@ export default function ListScreen() {
         } : undefined}
         offline={offline}
         toReview={homeSummary(state).toReview}
-        onStore={(id) => local((s) => chooseStores(s, [id]))}
+        onStore={(id) => local((s) => chooseStore(s, id))}
         onFinish={() => change((s) => clearShop(s))}
         onReview={() => router.navigate({ pathname: "/pantry/browse", params: { review: "1" } })}
       />
@@ -242,7 +242,7 @@ export default function ListScreen() {
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: space.screen, paddingTop: 10, paddingBottom: 12, gap: 6 }}>
         <WhereCard />
-        <Press fade onPress={() => router.push("/stores")} accessibilityLabel={`Shop at: ${shopAt}. Change stores`} style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", minHeight: 36, maxWidth: "90%" }}>
+        <Press fade onPress={() => router.push("/stores")} accessibilityLabel={`Shop at: ${shopAt}. Change store`} style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", minHeight: 36, maxWidth: "90%" }}>
           <Text numberOfLines={2} style={{ fontFamily: font.medium, fontSize: 15, color: c.muted }}>{shopAt}</Text>
           <ChevronDown size={16} color={c.muted} />
         </Press>
@@ -291,15 +291,15 @@ export default function ListScreen() {
           </Body>
         )}
 
-        {/* Everything on the list is for stores not picked (31 Dec 2026). */}
+        {/* Everything on the list is for somewhere else (31 Dec 2026). */}
         {noneHere && (
           <View style={{ paddingVertical: 24, gap: 12, alignItems: "flex-start" }}>
             <Body>
-              <Text style={{ fontFamily: font.bold }}>{onlyNoStore(state) ? "Everything on the list has a store." : `Nothing to buy at ${shopAt}.`}</Text>
-              {elsewhere && !onlyNoStore(state) ? ` There's ${elsewhere}.` : ""}
+              <Text style={{ fontFamily: font.bold }}>{state.shopAt === NO_STORE ? "Everything on the list has a store." : `Nothing to buy at ${shopAt}.`}</Text>
+              {elsewhere && state.shopAt !== NO_STORE ? ` There's ${elsewhere}.` : ""}
             </Body>
             <Press fade onPress={() => router.push("/stores")} style={{ minHeight: 44, justifyContent: "center" }}>
-              <Text style={{ fontFamily: font.medium, fontSize: 16, color: c.ink, textDecorationLine: "underline" }}>Change stores</Text>
+              <Text style={{ fontFamily: font.medium, fontSize: 16, color: c.ink, textDecorationLine: "underline" }}>Change store</Text>
             </Press>
           </View>
         )}
@@ -364,10 +364,10 @@ export default function ListScreen() {
           </View>
         )}
 
-        {/* What picking stores leaves out, so nothing goes missing (31 Dec 2026); it opens Shop at. */}
+        {/* What picking a store leaves out, so nothing goes missing (31 Dec 2026); it opens Shop at. */}
         {!noneHere && !!elsewhere && (
-          <Press fade onPress={() => router.push("/stores")} accessibilityLabel={`Not shown: ${elsewhere}. Change stores`} style={{ minHeight: 44, justifyContent: "center", marginTop: 16 }}>
-            <Caption style={{ fontSize: 15 }}>Not shown: {elsewhere}. <Text style={{ fontFamily: font.semibold, color: c.primary }}>Change stores</Text></Caption>
+          <Press fade onPress={() => router.push("/stores")} accessibilityLabel={`Not shown: ${elsewhere}. Change store`} style={{ minHeight: 44, justifyContent: "center", marginTop: 16 }}>
+            <Caption style={{ fontSize: 15 }}>Not shown: {elsewhere}. <Text style={{ fontFamily: font.semibold, color: c.primary }}>Change store</Text></Caption>
           </Press>
         )}
       </ScrollView>

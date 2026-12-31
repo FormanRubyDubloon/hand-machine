@@ -7,7 +7,7 @@ import {
 import type { PhoneState, Shop } from "../data/state"
 import { bought, refreshShop, unbought } from "./list"
 import { forgetPlaces } from "./places"
-import { keepShopAt, oneStore, pickedStores } from "./shop-at"
+import { keepShopAt, oneStore, pickedStore } from "./shop-at"
 
 const now = () => new Date().toISOString()
 
@@ -187,7 +187,7 @@ export function addNew(s: PhoneState, name: string, categoryId: string, qty = 1,
   const id = slugId(name, (x) => !!s.items[x])
   const store = oneStore(s)
   const item = normalise({
-    id, name: cap(name.trim()), type: "counted", target: 0, inStock: 0, categoryId, where: pickedStores(s).map((x) => x.id),
+    id, name: cap(name.trim()), type: "counted", target: 0, inStock: 0, categoryId, where: pickedStore(s) ? [s.shopAt] : [],
     aisleAt: aisle !== null && store && !store.noAisleNumbers ? { [store.id]: aisle } : undefined,
     location: locationFor(categoryId, s.categories, s.items), review: true, editedAt: now(),
     entries: [{ source: { kind: "hand" }, qty: Math.max(1, qty), at: now() }],
@@ -334,9 +334,9 @@ export const approve = (s: PhoneState, id: string) => edit(s, id, (x) => ({ ...x
 
 // ---------- stores and aisles ----------
 
-/** Picks what Shop at shows (empty for All stores). A different choice puts what you skipped back on the list. */
-export const chooseStores = (s: PhoneState, shopAt: string[]): PhoneState =>
-  [...shopAt].sort().join() === [...s.shopAt].sort().join() ? { ...s, aisle: 0 } : { ...s, shopAt, aisle: 0, shop: s.shop ? unskipAll(s.shop) : s.shop }
+/** Picks what Shop at shows: a store, ALL_STORES or NO_STORE. A different choice puts what you skipped back on the list. */
+export const chooseStore = (s: PhoneState, shopAt: string): PhoneState =>
+  shopAt === s.shopAt ? { ...s, aisle: 0 } : { ...s, shopAt, aisle: 0, shop: s.shop ? unskipAll(s.shop) : s.shop }
 
 /**
  * Skip this shop (Batch 3, 24 Nov 2026): the row leaves the list while you shop here. Nothing changes in the
@@ -452,5 +452,5 @@ export function removeStore(s: PhoneState, storeId: string): PhoneState {
   for (const i of Object.values(s.items)) {
     if (i.where.includes(storeId) || i.aisleAt?.[storeId] !== undefined) items[i.id] = { ...withAisle(i, storeId, null), where: i.where.filter((x) => x !== storeId), editedAt: now() }
   }
-  return { ...forgetPlaces(s, storeId), items, stores, shopAt: keepShopAt(s.shopAt, stores), aisle: s.shopAt.includes(storeId) ? 0 : s.aisle }
+  return { ...forgetPlaces(s, storeId), items, stores, shopAt: keepShopAt(s.shopAt, stores), aisle: s.shopAt === storeId ? 0 : s.aisle }
 }

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { demoState } from "../src/data/demo"
+import { chooseStore } from "../src/logic/actions"
 import type { PhoneState } from "../src/data/state"
 import { removeStore } from "../src/logic/actions"
 import { forgetPlaces, learnPlace, metres, notHere, storesHere, whereQuestion, type Fix } from "../src/logic/places"
 
 // 0.001 degrees of latitude is about 111 m.
 const at = (north = 0, accuracy = 30): Fix => ({ lat: 51.5 + north / 111_195, lng: -0.12, accuracy, at: 0 })
-const start = (): PhoneState => ({ ...demoState(), shopAt: [] })
+const start = (): PhoneState => ({ ...demoState(), shopAt: "" })
 const names = (s: PhoneState, f: Fix | null) => storesHere(s, f).map((x) => x.id)
 
 describe("Suggesting the store you're in (31 Dec 2026)", () => {
@@ -23,11 +24,14 @@ describe("Suggesting the store you're in (31 Dec 2026)", () => {
     expect(names(s, null)).toEqual([])
   })
 
-  it("says nothing when the list is already on that store, and does when it's on another or on several", () => {
+  it("says nothing when the list is already on that store, and does when it's on another", () => {
     const s = learnPlace(start(), "tesco", at())
-    expect(names({ ...s, shopAt: ["tesco"] }, at())).toEqual([])
-    expect(names({ ...s, shopAt: ["sainsburys"] }, at())).toEqual(["tesco"])
-    expect(names({ ...s, shopAt: ["sainsburys", "tesco"] }, at())).toEqual(["tesco"])
+    expect(names({ ...s, shopAt: "tesco" }, at())).toEqual([])
+    expect(names({ ...s, shopAt: "sainsburys" }, at())).toEqual(["tesco"])
+    // Two stores close together: both are offered, and picking one is the whole choice, so it stops asking.
+    const two = learnPlace(s, "sainsburys", at(20))
+    expect(names(two, at()).sort()).toEqual(["sainsburys", "tesco"])
+    expect(names(chooseStore(two, "sainsburys"), at())).toEqual([])
   })
 
   it("ignores a vague reading, for learning and for suggesting", () => {

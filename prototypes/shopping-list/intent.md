@@ -64,9 +64,9 @@ Each recipe records:
 - If I undo the check-off on the phone, the item comes off stock again (and doesn't go into the pantry if it was new).
 - Items that are already in the pantry stay there while they're on the list. If I have none, they show as Out.
 - On the phone I choose how I shop: by aisle or by tag. The list has an Aisles menu and a Tags menu. Aisles shows the list in the order I walk the store (see Aisles) and lets me jump to one aisle. Tags lets me pick a tag, such as everything for the butcher or the greengrocer, and shows only items with it. Items with no tags show under No tag.
-- I choose which stores the list is for (Shop at), by the same rules in the admin app and on the phone (decided 31 Dec 2026). All stores shows everything and is the default. I can choose several stores at once. Choosing stores shows only the items set to them; items with no store show under All stores, or under No store, which I choose on its own. The list says what it leaves out.
-- With one store chosen, the list follows that store's aisles. With All stores, several or No store it goes A to Z, because aisles belong to a store.
-- Something new I add on the phone while stores are chosen is set to those stores.
+- I choose which stores the list is for (Shop at) (decided 31 Dec 2026). All stores shows everything and is the default. On the phone I choose one store at a time; in the admin app I can choose several at once. Choosing a store shows only the items set to it; items with no store show under All stores, or under No store, which I choose on its own. The list says what it leaves out.
+- With one store chosen, the list follows that store's aisles. With All stores, No store or (in the admin app) several it goes A to Z, because aisles belong to a store.
+- Something new I add on the phone while a store is chosen is set to that store.
 - I can mark an item on the list as Ordered (for example, when I've ordered it online), so I don't also buy it in a shop. It stays on the list, marked Ordered, until it arrives and is no longer needed; then the mark clears by itself. I mark it in the admin app's shopping list or by telling Claude, and the mobile app's shopping list shows it.
 
 **Aisles**

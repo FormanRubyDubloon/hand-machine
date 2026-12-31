@@ -1,51 +1,41 @@
-// Shop at (Isaac, 31 Dec 2026): which stores' items the list shows, by the same rules as Shop at in Collca on the web.
-// None picked is All stores (the default), any number of stores can be picked together, and No store (items with no
-// store set) is picked on its own. Pure, so it's tested (test/shopping-by-store.test.ts).
+// Shop at (Isaac, 31 Dec 2026): whose items the list shows. One choice at a time on the phone: All stores (the
+// default), one store, or No store (items with no store set). Collca on the web can pick several stores together; the
+// phone could for a few hours. Pure, so it's tested (test/shopping-by-store.test.ts).
 import type { Item, Store } from "../../../prototypes/pantry-app/src/model"
 import type { PhoneState } from "../data/state"
 
-/** Shop at's No store, kept in `shopAt` by itself. */
+/** What `shopAt` holds for All stores and No store; otherwise it's a store's id. */
+export const ALL_STORES = ""
 export const NO_STORE = "-"
 
 type At = Pick<PhoneState, "stores" | "shopAt">
 
-/** The stores picked, in their own order. Empty for All stores and No store. */
-export const pickedStores = (s: At): Store[] => s.stores.filter((x) => s.shopAt.includes(x.id))
-
-export const onlyNoStore = (s: Pick<PhoneState, "shopAt">) => s.shopAt.includes(NO_STORE)
+/** The store picked. Undefined for All stores and No store. */
+export const pickedStore = (s: At): Store | undefined => s.stores.find((x) => x.id === s.shopAt)
 
 /**
- * The one store you're in, which is what gives the list its aisle order and lets it ask for aisles. Undefined for
- * several stores, No store and All stores, except that with a single store in the pantry All stores is that store.
+ * The store you're in, which is what gives the list its aisle order and lets it ask for aisles: the one picked, or,
+ * under All stores, the only store in the pantry when there's just one.
  */
-export function oneStore(s: At): Store | undefined {
-  if (onlyNoStore(s)) return undefined
-  const from = s.shopAt.length ? pickedStores(s) : s.stores
-  return from.length === 1 ? from[0] : undefined
-}
+export const oneStore = (s: At): Store | undefined => pickedStore(s) ?? (s.shopAt === ALL_STORES && s.stores.length === 1 ? s.stores[0] : undefined)
 
 /** Whether an item shows for this choice. An item with no store shows only under All stores and No store, as on the web. */
-export const showsAt = (i: Item, shopAt: string[]) =>
-  !shopAt.length || shopAt.some((id) => (id === NO_STORE ? !i.where.length : i.where.includes(id)))
+export const showsAt = (i: Item, shopAt: string) =>
+  shopAt === ALL_STORES || (shopAt === NO_STORE ? !i.where.length : i.where.includes(shopAt))
 
-/** Shop at after tapping a choice: a store joins or leaves the others; No store is on its own, and so replaces them. */
-export function toggleShopAt(shopAt: string[], id: string): string[] {
-  if (shopAt.includes(id)) return shopAt.filter((x) => x !== id)
-  return id === NO_STORE ? [NO_STORE] : [...shopAt.filter((x) => x !== NO_STORE), id]
-}
+/** The choice in words: "All stores", "Tesco" or "No store". */
+export const shopAtText = (s: At) => (s.shopAt === NO_STORE ? "No store" : (pickedStore(s)?.name ?? "All stores"))
 
-/** The choice in words: "All stores", "Tesco", "Tesco and Lidl", "3 stores" or "No store". */
-export function shopAtText(s: At): string {
-  if (onlyNoStore(s)) return "No store"
-  const names = pickedStores(s).map((x) => x.name)
-  return !names.length ? "All stores" : names.length > 2 ? `${names.length} stores` : names.join(" and ")
-}
+/** Lets go of a store that has gone: it's All stores again. */
+export const keepShopAt = (shopAt: string, stores: Store[]) =>
+  shopAt === NO_STORE || stores.some((x) => x.id === shopAt) ? shopAt : ALL_STORES
 
-/** Drops stores that have gone. If they were all that was picked, it's All stores again. */
-export const keepShopAt = (shopAt: string[], stores: Store[]) => {
-  const kept = shopAt.filter((id) => id === NO_STORE || stores.some((x) => x.id === id))
-  return kept.length === shopAt.length ? shopAt : kept
-}
+/**
+ * Shop at as saved on the phone. Build 17 (31 Dec 2026) could pick several stores and saved a list: one choice is kept,
+ * and several become All stores, so nothing is hidden. Older builds saved none.
+ */
+export const savedShopAt = (saved: unknown): string =>
+  typeof saved === "string" ? saved : Array.isArray(saved) && saved.length === 1 ? String(saved[0]) : ALL_STORES
 
 /**
  * The store a tick-off counts for in Insights: the one you're in, or, shopping from a longer list, the only store
