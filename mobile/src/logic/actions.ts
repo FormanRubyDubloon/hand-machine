@@ -4,6 +4,7 @@ import {
   aisleKey, cap, DEFAULT_AISLES, guessPlace, ingredientName, withAisle, isBulk, isListedItem, isStaple, needOf, normalise, openUnit, recipeInfo, withStock,
   type AisleValue, type Category, type Item, type Items, type Location, type Recipe, type Store,
 } from "../../../prototypes/pantry-app/src/model"
+import { keepOneOff, swapOneOff } from "../../../prototypes/pantry-app/src/one-off"
 import type { PhoneState, Shop, ShopRow } from "../data/state"
 import { bought, refreshShop, unbought } from "./list"
 import { forgetPlaces } from "./places"
@@ -189,6 +190,26 @@ export function addNew(s: PhoneState, name: string, categoryId: string, qty = 1,
     entries: [{ source: { kind: "hand" }, qty: Math.max(1, qty), at: now() }],
   })
   return { state: withShopRow({ ...s, items: { ...s.items, [id]: item } }, id), id }
+}
+
+/**
+ * Add to pantry on a one-off (Isaac, 31 Dec 2026): it becomes a pantry item under the same id, so its row, amount and
+ * ticks stay as they are. The rules are the web's (pantry-app/src/one-off.ts).
+ */
+export function addOneOffToPantry(s: PhoneState, id: string, given: { name: string; location: Location; target: number }): PhoneState {
+  const i = s.items[id]
+  if (!i?.oneOff) return s
+  return withShopRow({ ...s, items: keepOneOff(s.items, { ...i, ...given }) }, id)
+}
+
+/** The pantry had it already: that item goes on the list in the one-off's place, with whatever was ticked off. */
+export function putInstead(s: PhoneState, oneOffId: string, itemId: string): PhoneState {
+  if (!s.items[oneOffId]?.oneOff || !s.items[itemId]) return s
+  const got = s.shop?.rows[oneOffId]?.got ?? 0
+  // Unticked first, so what's to buy moves over whole; then the same number is ticked off the pantry item.
+  const back = untick(s, oneOffId)
+  const next = withShopRow({ ...back, items: swapOneOff(back.items, oneOffId, itemId) }, itemId)
+  return got ? tickTo(next, itemId, (next.shop?.rows[itemId]?.got ?? 0) + got) : next
 }
 
 /**
