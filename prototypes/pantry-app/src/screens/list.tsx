@@ -108,6 +108,9 @@ function NothingToBuy() {
   )
 }
 
+/** Shop at's All stores (Isaac, 31 Dec 2026): everything on the list, whatever stores it's set to. Not a store id. */
+const ALL_STORES = "*"
+
 export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> }) {
   const { items, db, actions, phoneSyncedAt, store: defaultStore } = usePantry()
   const [group, setGroup] = React.useState<Group>("all")
@@ -115,7 +118,10 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
   // Ordered comes first: it's on its way, so it isn't counted as Low or Out (the things still to buy in a shop).
   const statusOf = (r: ListRow) => (r.item.ordered ? "ordered" : stockOf(r.item))
   const [storeId, setStoreId] = React.useState(defaultStore?.id)
-  const store = db.stores.find((s) => s.id === storeId) ?? defaultStore
+  const allStores = storeId === ALL_STORES
+  const store = allStores ? undefined : (db.stores.find((s) => s.id === storeId) ?? defaultStore)
+  // Aisles belong to a store, so All stores goes A to Z, as a store with no aisle numbers does.
+  const aToZ = allStores || !!store?.noAisleNumbers
 
   // Only what's for the chosen store: items with it among their stores, and items with none (Isaac, 31 Dec 2026).
   // The counts, the filters and the total follow.
@@ -133,8 +139,8 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
   // Group by each item's aisle in this store, in walking order: No aisle, the numbers, then the store's places
   // (Batch 4b, 24 Nov 2026). A store with no aisle numbers is one A to Z group.
   const byAisle = new Map<string, { aisle: AisleValue | null; rows: ListRow[] }>()
-  for (const r of shown) {
-    const a = itemAisle(r.item, store)
+  for (const r of aToZ ? [...shown].sort((a, b) => a.item.name.localeCompare(b.item.name)) : shown) {
+    const a = aToZ ? null : itemAisle(r.item, store)
     const k = a === null ? "none" : aisleKey(a)
     const g = byAisle.get(k) ?? { aisle: a, rows: [] }
     g.rows.push(r)
@@ -142,14 +148,14 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
   }
   const groups = [...byAisle.entries()]
     .sort(([, x], [, y]) => compareAisles(store, x.aisle, y.aisle))
-    .map(([key, g]) => ({ key, name: store?.noAisleNumbers ? "A to Z" : aisleTitle(g.aisle), label: aisleLabel(store, g.aisle), rows: g.rows }))
+    .map(([key, g]) => ({ key, name: aToZ ? "A to Z" : aisleTitle(g.aisle), label: aisleLabel(store, g.aisle), rows: g.rows }))
 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-7">
         <PageTitle
           title="Shopping list"
-          subtitle={rows.length ? `${plural(rows.length, "item")}, in aisle order for ${store?.name ?? "your store"}. Change an amount here and it updates on your phone at its next sync. ${elsewhereText}`.trim() : allRows.length ? `Nothing to buy at ${store?.name ?? "this store"}. ${elsewhereText}` : "Nothing to buy right now."}
+          subtitle={rows.length ? `${plural(rows.length, "item")}, ${allStores ? "for all stores, A to Z" : `in aisle order for ${store?.name ?? "your store"}`}. Change an amount here and it updates on your phone at its next sync. ${elsewhereText}`.trim() : allRows.length ? `Nothing to buy at ${store?.name ?? "this store"}. ${elsewhereText}` : "Nothing to buy right now."}
         >
           {rows.length > 0 && (
             <div className="flex w-full items-center justify-between gap-3">
@@ -283,9 +289,14 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
         </div>
         <div className="flex flex-col gap-2">
           <Eyebrow>Shop at</Eyebrow>
-          {db.stores.map((s) => {
-            const count = allRows.filter((r) => soldAt(r.item, s)).length
-            const on = s.id === store?.id
+          {[
+            ...(db.stores.length > 1 ? [{ id: ALL_STORES, name: "All stores", count: allRows.length, order: "A to Z" }] : []),
+            ...db.stores.map((s) => ({
+              id: s.id, name: s.name, count: allRows.filter((r) => soldAt(r.item, s)).length,
+              order: s.noAisleNumbers ? "A to Z" : storeAisles(s, Object.values(items)).length ? "aisles known" : "no aisles yet",
+            })),
+          ].map((s) => {
+            const on = s.id === (allStores ? ALL_STORES : store?.id)
             return (
               <button
                 key={s.id}
@@ -295,11 +306,11 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
                 className={cn("flex items-center justify-between gap-3 border px-4 py-3 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50", on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:bg-muted")}
               >
                 <span className="font-semibold">{s.name}</span>
-                <span className={cn("shrink-0 text-xs", on ? "text-primary-foreground/70" : "text-muted-foreground")}>{plural(count, "item")} · {s.noAisleNumbers ? "A to Z" : storeAisles(s, Object.values(items)).length ? "aisles known" : "no aisles yet"}</span>
+                <span className={cn("shrink-0 text-xs", on ? "text-primary-foreground/70" : "text-muted-foreground")}>{plural(s.count, "item")} · {s.order}</span>
               </button>
             )
           })}
-          <span className="text-xs text-muted-foreground">Shows what's for that store and for any store, in its aisle order. The phone picks its own store when you start a shop.</span>
+          <span className="text-xs text-muted-foreground">{allStores ? "Shows everything on the list, A to Z." : "Shows what's for that store and for any store, in its aisle order."} The phone picks its own store when you start a shop.</span>
         </div>
         <div className="mt-auto flex flex-col gap-3">
           <span className="flex items-center gap-2 text-xs text-muted-foreground">
