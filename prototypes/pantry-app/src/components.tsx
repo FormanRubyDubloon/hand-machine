@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { daysUntil, fullOf, isStaple, LOW_AT, lowAndLast, soonest, stockOf, whenText, type HistoryEntry, type IngredientStatus, type Item, type Who } from "./model"
+import { tidyPrice, typePrice } from "../../shared/src/price-entry"
 
 // ---------- type ----------
 
@@ -186,6 +187,13 @@ export function NewPill({ tip }: { tip: string }) {
       </Tooltip>
     </TooltipProvider>
   )
+}
+
+// ---------- price ----------
+
+/** A price in pounds, as text. The decimal point is put in as you type: 50 is 0.50, 100 is 1.00. */
+export function PriceInput({ value, onValueChange, ...props }: Omit<React.ComponentProps<"input">, "value" | "onChange" | "onBlur"> & { value: string; onValueChange: (v: string) => void }) {
+  return <input inputMode="numeric" {...props} value={value} onChange={(e) => onValueChange(typePrice(value, e.target.value))} onBlur={() => onValueChange(tidyPrice(value))} />
 }
 
 // ---------- stepper ----------

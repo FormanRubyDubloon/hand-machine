@@ -1,6 +1,8 @@
-// A price each, in pounds, on the number pad (31 Dec 2026). Used where a tick-off asks for a missing price.
+// A price each, in pounds, on the number pad (31 Dec 2026). Used where a tick-off asks for a missing price. The decimal
+// point is put in for you (typePrice), so the pad has no point key.
 import * as React from "react"
 import { Text, View, useWindowDimensions, KeyboardAvoidingView, Platform } from "react-native"
+import { tidyPrice, typePrice } from "../../../prototypes/shared/src/price-entry"
 import { Field, type FieldRef } from "./kit"
 import { font, useColours } from "./theme"
 
@@ -13,13 +15,13 @@ export function PriceField({ value, onChangeText, label, autoFocus, onSubmit, re
       <Field
         ref={ref}
         value={value}
-        onChangeText={onChangeText}
+        onChangeText={(t) => onChangeText(typePrice(value, t))}
+        onBlur={() => onChangeText(tidyPrice(value))}
         accessibilityLabel={label}
         placeholder="0.00"
-        keyboardType="decimal-pad"
-        inputMode="decimal"
+        keyboardType="number-pad"
+        inputMode="numeric"
         autoFocus={autoFocus}
-        maxLength={7}
         onSubmitEditing={onSubmit}
         style={{ paddingLeft: 32, fontSize: 20, fontFamily: font.medium }}
       />
