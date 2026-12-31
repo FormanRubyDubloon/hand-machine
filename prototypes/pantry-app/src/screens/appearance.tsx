@@ -3,6 +3,7 @@
 import * as React from "react"
 import { SmartphoneIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Logo } from "../../../shared/src/logo"
 import { COLOUR_THEMES, colourThemeName, type ColourTheme } from "../../../shared/src/colour-theme"
 import { getColourTheme, getTheme, isDark, setColourTheme, setTheme, subscribeTheme, systemIsDark, type ThemeChoice } from "../theme"
 import { Eyebrow, PageTitle, Segmented } from "../components"
@@ -24,7 +25,7 @@ function ThemePreview({ theme }: { theme: ColourTheme }) {
   return (
     <div data-colour-theme={theme} aria-hidden="true" className="pointer-events-none flex flex-col bg-background text-foreground select-none">
       <div className="flex h-8 items-stretch gap-3 border-b border-border px-3">
-        <span className="flex items-center text-[9px] font-semibold tracking-[0.12em] uppercase">Collca</span>
+        <Logo className="gap-1 text-[9px]" flowerClassName="size-3.5" />
         <span className="flex items-center border-b-2 border-(--nav-active) pt-0.5 text-[8px] font-semibold tracking-widest uppercase">Pantry</span>
         <span className="flex items-center border-b-2 border-transparent pt-0.5 text-[8px] font-semibold tracking-widest text-muted-foreground uppercase">List</span>
         <span className="flex items-center border-b-2 border-transparent pt-0.5 text-[8px] font-semibold tracking-widest text-muted-foreground uppercase">Recipes</span>

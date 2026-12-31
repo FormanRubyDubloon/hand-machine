@@ -90,6 +90,9 @@
   /* Home's Tonight pot, drawn on the --status-out card (as the phone's potBody and potKnob; a guess in Walnut). */
   --pot-body: oklch(0.837 0.060 84.5); /* #DCC79D */
   --pot-knob: oklch(0.704 0.123 56.3); /* #D98A4E */
+  /* The logo's flower (logo.tsx): the favicon's colours, the same in both colour themes. */
+  --logo-petals: oklch(0.633 0.141 63.6); /* #C4740B */
+  --logo-centre: oklch(0.802 0.146 88.2); /* #E5B839 */
   /* Insights' spend by tag (four tags, then the rest) and weekly bars (spend-1, this week spend-2).
      Checked with the dataviz validator for colour-blind and normal-vision separation, 27 Nov 2026. */
   --spend-1: oklch(0.525 0.061 86.1); /* #7A6840 */
@@ -142,6 +145,8 @@
   --status-out-foreground: oklch(0.244 0.025 52.8); /* #2A1D15 */
   --status-low: oklch(0.244 0.025 52.8); /* #2A1D15 */
   --status-low-border: oklch(0.740 0.086 87.5); /* #C2A86A */
+  --logo-petals: oklch(0.802 0.146 88.2); /* #E5B839 */
+  --logo-centre: oklch(0.633 0.141 63.6); /* #C4740B */
   --pot-body: oklch(0.525 0.061 86.1); /* #7A6840 */
   --spend-1: oklch(0.740 0.086 87.5); /* #C2A86A */
   --spend-2: oklch(0.951 0.016 95.2); /* #F2EFE3 */

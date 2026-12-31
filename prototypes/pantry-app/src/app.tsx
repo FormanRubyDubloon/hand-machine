@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
 import { isToday, plural, timeText, shortDate } from "./model"
 import { markSetupDone, setupDone, useAuthSession } from "../../shared/src/auth"
+import { Logo } from "../../shared/src/logo"
 import { syncColourTheme } from "./theme"
 import { hasRemotePantry } from "../../shared/src/pantry-remote"
 import { navigate, useRoute, type Route } from "./router"
@@ -61,8 +62,8 @@ function Header({ route, online }: { route: Route; online: boolean }) {
     // Three columns: logo and nav, search in the centre of the header, buttons on the right.
     <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-10 border-b border-border px-8">
       <div className="flex items-center gap-10 self-stretch">
-        <a href="#/" className="text-base font-semibold tracking-[0.12em] uppercase">
-          Collca
+        <a href="#/" className="flex">
+          <Logo />
         </a>
         <nav aria-label="Main" className="flex flex-1 gap-7 self-stretch">
           {nav.map((n) => {
