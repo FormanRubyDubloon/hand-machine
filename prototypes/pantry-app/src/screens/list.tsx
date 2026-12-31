@@ -110,8 +110,10 @@ function NothingToBuy() {
 
 /** Shop at's All stores (Isaac, 31 Dec 2026): everything on the list, whatever stores it's set to. Not a store id. */
 const ALL_STORES = "*"
+/** Shop at's No store (Isaac, 31 Dec 2026): items with no store set. Picked like a store, alone or with others. */
+const NO_STORE = "-"
 
-/** Set to this store. An item with no store isn't, so here it shows only under All stores (Isaac, 31 Dec 2026); the phone
+/** Set to this store. An item with no store isn't, so here it shows only under All stores and No store (Isaac, 31 Dec 2026); the phone
     and Claude still count it for every store (`soldAt`). */
 const setTo = (item: ListRow["item"], storeId: string) => !!item.where?.includes(storeId)
 
@@ -128,11 +130,13 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
   // Any number of stores (Isaac, 31 Dec 2026). None is All stores, which is how the list opens.
   const [storeIds, setStoreIds] = React.useState<string[]>([])
   const picked = db.stores.filter((s) => storeIds.includes(s.id))
-  const allStores = picked.length === 0
+  const withNoStore = storeIds.includes(NO_STORE)
+  const allStores = picked.length === 0 && !withNoStore
+  // One store keeps its aisle order with No store picked too: an item with no store can have an aisle there.
   const store = picked.length === 1 ? picked[0] : undefined
   // Picking a store adds it, picking it again takes it off; taking off the last one goes back to All stores.
   const pickStore = (id: string) => {
-    const ids = picked.map((s) => s.id)
+    const ids = [...picked.map((s) => s.id), ...(withNoStore ? [NO_STORE] : [])]
     setStoreIds(id === ALL_STORES ? [] : ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id])
   }
   // Aisles belong to a store, so All stores or several go A to Z, as a store with no aisle numbers does.
@@ -141,11 +145,17 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
   // Only what's for the chosen stores: items with any of them among their stores (Isaac, 31 Dec 2026).
   // The counts, the filters and the total follow.
   const allRows = listRows(items)
-  const rows = allRows.filter((r) => allStores || picked.some((s) => setTo(r.item, s.id)))
+  const rows = allRows.filter((r) => allStores || picked.some((s) => setTo(r.item, s.id)) || (withNoStore && !r.item.where?.length))
   // What a chosen store hides, so an item with no store doesn't go missing.
-  const noStore = allStores ? 0 : allRows.filter((r) => !r.item.where?.length).length
+  const noStore = allStores || withNoStore ? 0 : allRows.filter((r) => !r.item.where?.length).length
   const elsewhere = allRows.length - rows.length - noStore
   const hidden = [elsewhere && `${plural(elsewhere, "item")} for other stores`, noStore && `${noStore}${elsewhere ? "" : noStore === 1 ? " item" : " items"} with no store`].filter(Boolean).join(" and ")
+  const forText = allStores
+    ? ", for all stores, A to Z"
+    : picked.length === 0
+      ? " with no store, A to Z"
+      : `, ${aToZ ? `for ${storesText(picked, "and")}, A to Z` : `in aisle order for ${storesText(picked, "and")}`}${withNoStore ? ", with items that have no store" : ""}`
+  const nothingText = picked.length === 0 ? "Nothing to buy without a store." : `Nothing to buy at ${picked.length > 2 ? "these stores" : storesText(picked, "or")}${withNoStore ? " or without a store" : ""}.`
   const elsewhereText = hidden ? `${hidden} ${elsewhere + noStore === 1 ? "isn't" : "aren't"} shown.` : ""
   // The counts and the total follow the Ordered choice.
   const orderedCount = rows.filter((r) => r.item.ordered).length
@@ -176,7 +186,7 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
       <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-7">
         <PageTitle
           title="Shopping list"
-          subtitle={rows.length ? `${plural(rows.length, "item")}, ${allStores ? "for all stores, A to Z" : aToZ ? `for ${storesText(picked, "and")}, A to Z` : `in aisle order for ${storesText(picked, "and")}`}. Change an amount here and it updates on your phone at its next sync. ${elsewhereText}`.trim() : allRows.length ? `Nothing to buy at ${picked.length > 2 ? "these stores" : storesText(picked, "or")}. ${elsewhereText}` : "Nothing to buy right now."}
+          subtitle={rows.length ? `${plural(rows.length, "item")}${forText}. Change an amount here and it updates on your phone at its next sync. ${elsewhereText}`.trim() : allRows.length ? `${nothingText} ${elsewhereText}` : "Nothing to buy right now."}
         >
           {rows.length > 0 && (
             <div className="flex w-full flex-wrap items-center justify-between gap-3">
@@ -330,8 +340,9 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
               id: s.id, name: s.name, count: allRows.filter((r) => setTo(r.item, s.id)).length,
               order: s.noAisleNumbers ? "A to Z" : storeAisles(s, Object.values(items)).length ? "aisles known" : "no aisles yet",
             })),
+            { id: NO_STORE, name: "No store", count: allRows.filter((r) => !r.item.where?.length).length, order: "A to Z" },
           ].map((s) => {
-            const on = s.id === ALL_STORES ? allStores : picked.some((x) => x.id === s.id)
+            const on = s.id === ALL_STORES ? allStores : s.id === NO_STORE ? withNoStore : picked.some((x) => x.id === s.id)
             return (
               <button
                 key={s.id}
@@ -345,7 +356,7 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
               </button>
             )
           })}
-          <span className="text-xs text-muted-foreground">{allStores ? "Shows everything on the list, A to Z. Pick one or more stores to narrow it." : store ? `Shows only items set to that store, ${aToZ ? "A to Z" : "in its aisle order"}. Pick more to add them.` : "Shows only items set to any of these stores, A to Z."} The phone picks its own store when you start a shop.</span>
+          <span className="text-xs text-muted-foreground">{allStores ? "Shows everything on the list, A to Z. Pick one or more stores to narrow it." : store ? `Shows only items set to that store, ${aToZ ? "A to Z" : "in its aisle order"}. ${withNoStore ? "Items with no store are included." : "Pick more to add them."}` : picked.length === 0 ? "Shows only items with no store set, A to Z. Pick more to add them." : `Shows only items set to any of these stores${withNoStore ? " or with no store" : ""}, A to Z.`} The phone picks its own store when you start a shop.</span>
         </div>
         <div className="mt-auto flex flex-col gap-3">
           <span className="flex items-center gap-2 text-xs text-muted-foreground">
