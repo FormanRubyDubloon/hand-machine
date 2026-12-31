@@ -90,6 +90,7 @@ Each recipe records:
 - There's no manual sync anywhere (decided 20 Nov 2026). Changes go through by themselves.
 - The desktop app picks up Claude's changes by itself within a few seconds, with a short note saying what Claude changed. It also syncs when I come back to it.
 - On the phone, a check-off updates stock straight away, and so does anything I do in the Pantry section. Each change is saved on the phone and sent to the pantry by itself shortly after, whenever there's signal. With no signal it waits on the phone and goes as soon as signal returns. The phone also picks up changes from the desktop app and Claude by itself.
+- On an item's sheet in the mobile app I set how many I've got and press Got it (decided 31 Dec 2026). It starts at the amount on the list. If I got fewer, the rest stay on the list; if I got more, they all go into stock and the minimum doesn't change.
 - Ticked items stay on the phone's list, struck through, until I start a new list, so I can see what I've got during a shop.
 - When the phone has changes waiting and no signal, it says so. Signing out with changes waiting warns me first.
 - If the same item has changed in two places since the last sync (for example, I changed it in the admin app while I was out shopping), the app asks me which change to keep.

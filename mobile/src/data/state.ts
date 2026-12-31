@@ -20,6 +20,8 @@ export type Theme = "light" | "dark" | "system"
 /** One row of the shop in progress: how many were needed when it joined the list, and how many you've got. */
 export type ShopRow = {
   need: number
+  /** What it needed, when you got more than that (`need` is then what you got). */
+  needed?: number
   got: number
   /** The item's list entries before anything was ticked, so "Not got it" can put them back. */
   entries?: ListEntry[]

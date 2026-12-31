@@ -33,11 +33,11 @@ const FRONT_GAP_MS = 20_000
 export const TOAST_UNDO_MS = 5000
 
 export type SyncStatus = "idle" | "syncing" | "offline" | "error"
-/** How long the Got all and Skip popup stays still between sliding in and out (Isaac, 27 Nov 2026: one or two seconds). */
+/** How long the Got it and Skip popup stays still between sliding in and out (Isaac, 27 Nov 2026: one or two seconds). */
 export const POPUP_HOLD_MS = 2000
 /** The popup's slide in, and again out. */
 export const POPUP_MOVE_MS = 320
-/** popup: shown as the centred popup (the item sheet's Got all and Skip), not the toast at the bottom. */
+/** popup: shown as the centred popup (the item sheet's Got it and Skip), not the toast at the bottom. */
 export type Toast = { id: number; message: string; undo?: () => void; popup?: "got" | "skip" }
 
 /** A History entry for Collca on the web: what changed, and what the items were before, so it can be undone there. */

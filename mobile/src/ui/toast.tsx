@@ -1,5 +1,5 @@
 // The toast: dark, at the bottom, 3.2 s (5 s with Undo). A new one replaces the old. Read out by VoiceOver.
-// The popup (Isaac's design, 27 Nov 2026) takes its place for the item sheet's Got all and Skip: a dark card in the middle
+// The popup (Isaac's design, 27 Nov 2026) takes its place for the item sheet's Got it and Skip: a dark card in the middle
 // with a round orange tick or skip mark, the message and Undo. It slides up as it fades in, stays two seconds, then goes
 // the same way back. Ticking a row on the list still uses the toast.
 import { Check, SkipForward } from "lucide-react-native"

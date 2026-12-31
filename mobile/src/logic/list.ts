@@ -275,11 +275,16 @@ export function asksForAisle(state: Pick<PhoneState, "stores" | "shopAt" | "noAi
 /** "Got all 6 eggs." */
 export const gotAllText = (r: Row) => `Got all ${count(r.item, r.need)}${r.item.unit ? ` of ${r.item.name.toLowerCase()}` : ` ${r.item.name.toLowerCase()}`}.`
 
-/** The item sheet's Got all popup (Isaac's design, 27 Nov 2026): "Got 2 bin bags", "Got 3 tins of tomatoes", "Got eggs". */
-export const gotPopupText = (r: Row) => {
+/**
+ * The item sheet's Got it popup (Isaac's design, 27 Nov 2026): "Got 2 bin bags", "Got 3 tins of tomatoes", "Got eggs", or
+ * with some still to get, "Got 1 tin of tomatoes, 2 to get". `n` is what you've got in all; `r` is the row before.
+ */
+export const gotPopupText = (r: Row, n = r.need) => {
   const name = r.item.name.toLowerCase()
-  if (r.need === 1) return `Got ${name}`
-  return `Got ${count(r.item, r.need)}${r.item.unit ? ` of ${name}` : ` ${name}`}`
+  if (n === 1 && r.need === 1) return `Got ${name}`
+  const left = n < r.need ? `, ${r.need - n} to get` : ""
+  if (left && !r.item.unit) return `${r.item.name}: got ${n}${left}`
+  return `Got ${count(r.item, n)}${r.item.unit ? ` of ${name}` : ` ${name}`}${left}`
 }
 
 /**
