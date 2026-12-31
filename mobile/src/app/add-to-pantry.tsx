@@ -7,7 +7,7 @@ import { ScrollView, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { cap, locationLabel, matchesName, type Location } from "../../../prototypes/pantry-app/src/model"
 import { useStore } from "../data/store"
-import { addOneOffToPantry, useInstead } from "../logic/actions"
+import { addOneOffToPantry, putInstead } from "../logic/actions"
 import { rowsOf } from "../logic/list"
 import { count } from "../logic/phrases"
 import { Body, Button, Caption, Chip, Field, InfoBox, Label, Press, Stepper } from "../ui/kit"
@@ -50,7 +50,7 @@ export default function AddToPantry() {
   }
   const swap = (itemId: string, itemName: string) => {
     // Anything ticked off already moves over with it, so it counts as bought.
-    change((s) => useInstead(s, id, itemId), { title: `Put ${itemName} on the shopping list`, detail: `In place of the one-off "${item.name}"`, counts: { as: "shop" } })
+    change((s) => putInstead(s, id, itemId), { title: `Put ${itemName} on the shopping list`, detail: `In place of the one-off "${item.name}"`, counts: { as: "shop" } })
     router.back()
     say(`${itemName} from your pantry is on the list instead.`)
   }

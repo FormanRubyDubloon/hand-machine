@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { factsOf, needOf } from "../../prototypes/pantry-app/src/model"
 import { demoState } from "../src/data/demo"
 import type { PhoneState } from "../src/data/state"
-import { addOneOffToPantry, clearShop, tickAll, tickOne, untick, useInstead } from "../src/logic/actions"
+import { addOneOffToPantry, clearShop, tickAll, tickOne, untick, putInstead } from "../src/logic/actions"
 import { refreshShop, rowsOf } from "../src/logic/list"
 
 // Birthday candles are the demo's one-off, here with 2 to buy.
@@ -39,14 +39,14 @@ describe("adding a one-off to the pantry", () => {
 
 describe("using a pantry item in its place", () => {
   it("moves the amount over and drops the one-off", () => {
-    const s = useInstead(start(), "candles", "spinach")
+    const s = putInstead(start(), "candles", "spinach")
     expect(s.items.candles).toBeUndefined()
     expect(row(s, "candles")).toBeUndefined()
     expect(row(s, "spinach")).toMatchObject({ need: 2, got: 0 })
   })
   it("moves ticks over as bought", () => {
     const before = tickAll(start(), "candles")
-    const s = useInstead(before, "candles", "spinach")
+    const s = putInstead(before, "candles", "spinach")
     expect(row(s, "spinach")).toMatchObject({ need: 2, got: 2, done: true })
     expect(s.items.spinach.inStock).toBe(before.items.spinach.inStock + 2)
     const facts = factsOf({ spinach: before.items.spinach, candles: before.items.candles }, s.items, { as: "shop" })

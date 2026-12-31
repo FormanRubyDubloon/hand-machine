@@ -203,7 +203,7 @@ export function addOneOffToPantry(s: PhoneState, id: string, given: { name: stri
 }
 
 /** The pantry had it already: that item goes on the list in the one-off's place, with whatever was ticked off. */
-export function useInstead(s: PhoneState, oneOffId: string, itemId: string): PhoneState {
+export function putInstead(s: PhoneState, oneOffId: string, itemId: string): PhoneState {
   if (!s.items[oneOffId]?.oneOff || !s.items[itemId]) return s
   const got = s.shop?.rows[oneOffId]?.got ?? 0
   // Unticked first, so what's to buy moves over whole; then the same number is ticked off the pantry item.
