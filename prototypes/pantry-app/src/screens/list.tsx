@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { FilterChips } from "@/components/ui/filter-chips"
+import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
   aisleKey, aisleLabel, aisleTitle, cap, compareAisles, containsText, fullOf, haveText, inStockText, isBulk, isStaple, isToday, itemAisle, listRows, listTotal, locationLabel,
@@ -114,7 +115,9 @@ const ALL_STORES = "*"
 export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> }) {
   const { items, db, actions, phoneSyncedAt, store: defaultStore } = usePantry()
   const [group, setGroup] = React.useState<Group>("all")
-  const [stock, setStock] = React.useState<"all" | "low" | "out" | "ordered">("all")
+  const [stock, setStock] = React.useState<"all" | "low" | "out">("all")
+  // A switch of its own, on by default, as on the phone; it was a Stock choice (Isaac, 31 Dec 2026).
+  const [showOrdered, setShowOrdered] = React.useState(true)
   // Ordered comes first: it's on its way, so it isn't counted as Low or Out (the things still to buy in a shop).
   const statusOf = (r: ListRow) => (r.item.ordered ? "ordered" : stockOf(r.item))
   const [storeId, setStoreId] = React.useState(defaultStore?.id)
@@ -129,12 +132,15 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
   const rows = allRows.filter((r) => !store || soldAt(r.item, store))
   const elsewhere = allRows.length - rows.length
   const elsewhereText = elsewhere ? `${plural(elsewhere, "item")} for other stores ${elsewhere === 1 ? "isn't" : "aren't"} shown.` : ""
-  const inGroup = rows.filter((r) => group === "all" || r.group === group)
+  // With Show ordered off, the counts and the total leave the ordered ones out too.
+  const orderedCount = rows.filter((r) => r.item.ordered).length
+  const listed = showOrdered ? rows : rows.filter((r) => !r.item.ordered)
+  const inGroup = listed.filter((r) => group === "all" || r.group === group)
   const shown = inGroup.filter((r) => stock === "all" || statusOf(r) === stock)
-  // The total follows the Show and Stock filters, and its heading says which are on.
+  // The total follows the filters, and its heading says which are on.
   const total = listTotal(shown)
-  const filterNames = [group !== "all" && groupNames[group], stock !== "all" && cap(stock)].filter(Boolean)
-  const counts = { staples: rows.filter((r) => r.group === "staples").length, recipes: rows.filter((r) => r.group === "recipes").length, added: rows.filter((r) => r.group === "added").length }
+  const filterNames = [group !== "all" && groupNames[group], stock !== "all" && cap(stock), !showOrdered && "No ordered"].filter(Boolean)
+  const counts = { staples: listed.filter((r) => r.group === "staples").length, recipes: listed.filter((r) => r.group === "recipes").length, added: listed.filter((r) => r.group === "added").length }
 
   // Group by each item's aisle in this store, in walking order: No aisle, the numbers, then the store's places
   // (Batch 4b, 24 Nov 2026). A store with no aisle numbers is one A to Z group.
@@ -158,19 +164,24 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
           subtitle={rows.length ? `${plural(rows.length, "item")}, ${allStores ? "for all stores, A to Z" : `in aisle order for ${store?.name ?? "your store"}`}. Change an amount here and it updates on your phone at its next sync. ${elsewhereText}`.trim() : allRows.length ? `Nothing to buy at ${store?.name ?? "this store"}. ${elsewhereText}` : "Nothing to buy right now."}
         >
           {rows.length > 0 && (
-            <div className="flex w-full items-center justify-between gap-3">
+            <div className="flex w-full flex-wrap items-center justify-between gap-3">
             <FilterChips<Group>
               aria-label="Show"
               value={group}
               onValueChange={setGroup}
               options={[
-                { value: "all", label: "All", count: rows.length },
+                { value: "all", label: "All", count: listed.length },
                 { value: "staples", label: "Staples", count: counts.staples },
                 { value: "recipes", label: "For recipes", count: counts.recipes },
                 { value: "added", label: "Added", count: counts.added },
               ]}
             />
             {/* The same control as the Pantry page; counts follow the Show choice. */}
+            <div className="flex flex-wrap items-center gap-5">
+            <label className="flex cursor-pointer items-center gap-2 text-sm whitespace-nowrap">
+              <Switch checked={showOrdered} onCheckedChange={setShowOrdered} aria-label="Show ordered items" />
+              Show ordered · {orderedCount}
+            </label>
             <Segmented
               label="Stock"
               className="w-auto"
@@ -180,9 +191,9 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
                 { value: "all", label: `All ${inGroup.length}` },
                 { value: "low", label: `Low ${inGroup.filter((r) => statusOf(r) === "low").length}` },
                 { value: "out", label: `Out ${inGroup.filter((r) => statusOf(r) === "out").length}` },
-                { value: "ordered", label: `Ordered ${inGroup.filter((r) => statusOf(r) === "ordered").length}` },
               ]}
             />
+            </div>
             </div>
           )}
         </PageTitle>
@@ -253,7 +264,7 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
           </Table>
         )}
         {rows.length > 0 && shown.length === 0 && (
-          <p className="text-sm text-muted-foreground">Nothing here is {stock === "out" ? "out of stock" : stock === "ordered" ? "ordered" : "low"}.</p>
+          <p className="text-sm text-muted-foreground">{!showOrdered && listed.length === 0 ? "Everything here is ordered. Turn on Show ordered to see it." : stock === "all" ? "Nothing here matches the filters." : `Nothing here is ${stock === "out" ? "out of stock" : "low"}.`}</p>
         )}
       </div>
 
