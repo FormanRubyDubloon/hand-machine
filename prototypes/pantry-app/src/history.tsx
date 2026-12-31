@@ -84,6 +84,7 @@ function Activity() {
 }
 
 const tabClass = "px-0 text-xs font-semibold tracking-widest uppercase"
+const tabNote = "text-[13px] text-muted-foreground"
 
 /** Mounted once, in the shell. */
 export function HistoryPanel() {
@@ -99,20 +100,21 @@ export function HistoryPanel() {
     return () => window.removeEventListener(OPEN, show)
   }, [])
   return (
-    <SidePanel
-      open={open}
-      onClose={() => setOpen(false)}
-      width={480}
-      title="History"
-      description={tab === "activity" ? "Undo works for today's changes." : "What you've bought, at the price it was then."}
-    >
+    <SidePanel open={open} onClose={() => setOpen(false)} width={480} title="History">
       <Tabs value={tab} onValueChange={setTab} className="gap-5">
         <TabsList variant="line" className="-mt-3 h-10 gap-6 p-0">
           <TabsTrigger value="activity" className={tabClass}>Activity</TabsTrigger>
           <TabsTrigger value="spending" className={tabClass}>Spending</TabsTrigger>
         </TabsList>
-        <TabsContent value="activity"><Activity /></TabsContent>
-        <TabsContent value="spending"><Spending /></TabsContent>
+        {/* Each tab's line sits under the tabs, not the title (Isaac, 31 Dec 2026). */}
+        <TabsContent value="activity" className="flex flex-col gap-4">
+          <p className={tabNote}>Undo works for today's changes.</p>
+          <Activity />
+        </TabsContent>
+        <TabsContent value="spending" className="flex flex-col gap-4">
+          <p className={tabNote}>What you've bought, at the price it was then.</p>
+          <Spending />
+        </TabsContent>
       </Tabs>
     </SidePanel>
   )

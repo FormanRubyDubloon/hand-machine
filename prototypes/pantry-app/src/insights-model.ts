@@ -1,6 +1,6 @@
 // Insights (27 Nov 2026, claude/insights-plan.md): the sums behind Home's Insights view, from the facts on History
 // entries. Pure (no React, no browser), so it's tested in Node (claude-connection/test/insights.test.ts).
-import { tagsOf, unitWord, type Fact, type Item, type Items, type Who } from "./model"
+import { tagsOf, unitWord, type Corrected, type Fact, type Item, type Items, type Who } from "./model"
 
 /** A History entry, as far as Insights needs it. */
 export type FactRow = { id: string; at: string; who?: Who; undone?: boolean; facts?: Fact[] | null }
@@ -27,7 +27,8 @@ export function previousStart(p: Period, now = new Date()): Date {
 }
 
 type Dated<F> = F & { at: string }
-type Bought = Dated<Extract<Fact, { kind: "bought" }>>
+/** `entries`: the History entries it comes from. A null store was set to not known by hand. */
+type Bought = Dated<Omit<Extract<Fact, { kind: "bought" }>, "storeId"> & { storeId?: string | null; entries: string[] }>
 type Threw = Dated<Extract<Fact, { kind: "threw" }>>
 
 export type Insights = {
@@ -46,9 +47,39 @@ export type Insights = {
   pace: { itemId: string; text: string }[]
 }
 
-/** All the facts from entries that aren't undone, each with its entry's time. */
-export function factsIn(rows: FactRow[]): Dated<Fact>[] {
-  return rows.filter((r) => !r.undone && r.facts?.length).flatMap((r) => r.facts!.map((f) => ({ ...f, at: r.at })))
+type Other = Dated<Exclude<Fact, { kind: "bought" | "corrected" }>>
+
+/**
+ * All the facts from entries that aren't undone, each with its entry's time. A corrected purchase comes back as what
+ * was bought, at its own date, in place of the ones it stands in for. The newest correction of a purchase wins, and one
+ * whose tick-offs have all been undone goes with them.
+ */
+export function factsIn(rows: FactRow[]): (Bought | Other)[] {
+  const key = (entry: string, itemId: string) => `${entry} ${itemId}`
+  // Whether each entry's purchase still stands, for corrections to check.
+  const live = new Map<string, boolean>()
+  const corrections: { row: FactRow; fact: Corrected }[] = []
+  for (const row of rows) for (const fact of row.facts ?? []) {
+    if (fact.kind === "bought") live.set(key(row.id, fact.itemId), !row.undone)
+    if (fact.kind === "corrected" && !row.undone) corrections.push({ row, fact })
+  }
+  const replaced = new Set<string>()
+  const out: (Bought | Other)[] = []
+  for (const { row, fact } of corrections.sort((a, b) => Date.parse(b.row.at) - Date.parse(a.row.at))) {
+    const { kind: _kind, of, on, ...rest } = fact
+    const keys = of.map((id) => key(id, fact.itemId))
+    const stale = replaced.has(key(row.id, fact.itemId)) || keys.some((k) => replaced.has(k))
+    for (const k of keys) replaced.add(k)
+    const known = keys.filter((k) => live.has(k))
+    if (stale || (known.length > 0 && !known.some((k) => live.get(k)))) continue
+    out.push({ ...rest, kind: "bought", at: on, entries: [row.id, ...of] })
+  }
+  for (const row of rows) for (const fact of (!row.undone && row.facts) || []) {
+    if (fact.kind === "corrected") continue
+    if (fact.kind !== "bought") out.push({ ...fact, at: row.at })
+    else if (!replaced.has(key(row.id, fact.itemId))) out.push({ ...fact, at: row.at, entries: [row.id] })
+  }
+  return out
 }
 
 const between = (at: string, from: Date, to?: Date) => {
@@ -170,6 +201,11 @@ export function insights(rows: FactRow[], items: Items, period: Period, now = ne
 /** One thing bought on one trip. `qty` below 0 is a tick taken back when what it was for can't be found. */
 export type SpendLine = {
   itemId: string
+  /** When it was last bought on the trip. */
+  at: string
+  /** The History entries it comes from, and the phone's shop, for a correction. */
+  entries: string[]
+  shopId?: string
   qty: number
   pence: number
   /** The price of one, when every one cost the same. */
@@ -207,7 +243,8 @@ export function spending(rows: FactRow[], items: Items, month: Date): Spending {
   const trips: { storeId: string | null; at: string; last: number; lines: Line[] }[] = []
   for (const f of bought) {
     const where = items[f.itemId]?.where ?? []
-    const storeId = f.storeId ?? (where.length === 1 ? where[0] : null)
+    // Null is not known, set by hand, so the item's own store doesn't come into it.
+    const storeId = f.storeId !== undefined ? f.storeId : (where.length === 1 ? where[0] : null)
     const time = Date.parse(f.at)
     const day = new Date(f.at).toDateString()
     // Taken back: off the newest line it could have come from, even if the store picked has changed since.
@@ -219,9 +256,11 @@ export function spending(rows: FactRow[], items: Items, month: Date): Spending {
       if (!trip) trips.push((trip = { storeId, at: f.at, last: time, lines: [] }))
       trip.last = time
       line = trip.lines.find((l) => l.itemId === f.itemId)
-      if (!line) trip.lines.push((line = { itemId: f.itemId, day, qty: 0, pence: 0, estimate: false, unpriced: 0, shops: new Set(), rates: [] }))
+      if (!line) trip.lines.push((line = { itemId: f.itemId, at: f.at, entries: [], shopId: f.shopId, day, qty: 0, pence: 0, estimate: false, unpriced: 0, shops: new Set(), rates: [] }))
     }
     line.qty += f.qty
+    line.entries.push(...f.entries)
+    if (f.qty > 0) line.at = f.at
     if (f.shopId) line.shops.add(f.shopId)
     if (f.pence === undefined) line.unpriced += f.qty
     else {
@@ -247,4 +286,51 @@ export function spending(rows: FactRow[], items: Items, month: Date): Spending {
     days.set(day, [...(days.get(day) ?? []), trip])
   }
   return { pence, estimated, unpriced, days: [...days].map(([day, ts]) => ({ day, trips: ts })) }
+}
+
+/** What you can put right about a purchase. `day` is YYYY-MM-DD, local; `each` is the price of one, or none. */
+export type PurchaseEdit = { storeId: string | null; day: string; qty: number; each?: number }
+
+const two = (n: number) => String(n).padStart(2, "0")
+/** A time's local day, for a date field. */
+export const dayOf = (at: string) => {
+  const d = new Date(at)
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+}
+
+/** A purchase as the form shows it. Ones bought at different prices show the average. */
+export function editOf(line: SpendLine, storeId: string | null): PurchaseEdit {
+  const priced = line.qty - line.unpriced
+  return { storeId, day: dayOf(line.at), qty: line.qty, each: line.each ?? (line.pence && priced > 0 ? Math.round(line.pence / priced) : undefined) }
+}
+
+/** The line's total for an edit: as it was when neither the price nor the number changed, so rounding can't move it. */
+export function editTotal(line: SpendLine, edit: PurchaseEdit): number | undefined {
+  const was = editOf(line, null)
+  if (edit.each === was.each && edit.qty === was.qty && !line.unpriced) return line.pence
+  return edit.each === undefined ? undefined : edit.each * edit.qty
+}
+
+/**
+ * The correction for an edited purchase. It keeps its time of day on a new date, unless there's already a trip to that
+ * store that day: then it joins it. A price set by hand isn't an estimate.
+ */
+export function correction(line: SpendLine, edit: PurchaseEdit, rows: FactRow[], items: Items, now = new Date()): Corrected {
+  const was = editOf(line, null)
+  let on = line.at
+  if (edit.day !== was.day) {
+    const [y, m, d] = edit.day.split("-").map(Number)
+    const day = new Date(y, m - 1, d)
+    const trip = spending(rows, items, day).days.find((x) => x.day === day.toDateString())?.trips.find((t) => t.storeId === edit.storeId)
+    const t = new Date(line.at)
+    const same = new Date(y, m - 1, d, t.getHours(), t.getMinutes(), t.getSeconds())
+    on = trip?.at ?? new Date(Math.min(same.getTime(), now.getTime())).toISOString()
+  }
+  const pence = editTotal(line, edit)
+  return {
+    kind: "corrected", itemId: line.itemId, of: [...new Set(line.entries)], on, qty: edit.qty, storeId: edit.storeId,
+    ...(pence !== undefined ? { pence } : {}),
+    ...(pence !== undefined && line.estimate && edit.each === was.each ? { estimate: true } : {}),
+    ...(line.shopId ? { shopId: line.shopId } : {}),
+  }
 }

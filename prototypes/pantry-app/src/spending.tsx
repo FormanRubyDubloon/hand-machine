@@ -1,12 +1,16 @@
 // History's Spending tab (Isaac, 31 Dec 2026): what was bought in a month, newest first, under a heading for each day.
-// Things from one store within a few hours are one trip, with its total and each thing's price. The sums are spending() in insights-model.ts, from the same facts as Insights.
+// Things from one store within a few hours are one trip, with its total and each thing's price. A purchase can be put
+// right (its store, date, units and price): that adds a correction to History, and never changes the item. The sums are spending() in insights-model.ts, from the same facts as Insights.
 import * as React from "react"
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import { ChevronLeftIcon, ChevronRightIcon, PencilIcon } from "lucide-react"
+import { toast } from "sonner"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Eyebrow, EstimateMark } from "./components"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Eyebrow, EstimateMark, Stepper } from "./components"
 import { useFactRows } from "./insights"
-import { firstSpendMonth, periodStart, spending, type SpendLine, type SpendTrip } from "./insights-model"
-import { isToday, money, plural, timeText } from "./model"
+import { correction, editOf, editTotal, firstSpendMonth, periodStart, spending, type FactRow, type SpendLine, type SpendTrip } from "./insights-model"
+import { isToday, money, parsePence, penceText, plural, shortDate, timeText, todayIso, unitWord } from "./model"
 import { href } from "./router"
 import { usePantry } from "./state"
 
@@ -16,8 +20,95 @@ const SHOWN = 8
 const pounds = (pence: number) => (pence < 0 ? `−${money(-pence)}` : money(pence))
 const without = (n: number) => (n ? `${n} without a price` : "")
 
-function Line({ line }: { line: SpendLine }) {
+const field = "flex min-w-0 flex-col gap-1"
+const fieldLabel = "text-xs font-semibold"
+const fieldInput = "h-9 w-full border-0 border-b border-input bg-transparent px-0.5 text-sm text-foreground outline-none placeholder:text-(--placeholder) focus-visible:border-primary"
+const UNKNOWN = "unknown"
+
+/** Edits one purchase, in its place in the list. Nothing is saved until Save. */
+function EditLine({ line, storeId, rows, onClose }: { line: SpendLine; storeId: string | null; rows: FactRow[]; onClose: () => void }) {
+  const { db, items, actions } = usePantry()
+  const was = editOf(line, storeId)
+  const [edit, setEdit] = React.useState(was)
+  const [price, setPrice] = React.useState(penceText(was.each))
+  const item = items[line.itemId]
+  const name = item?.name ?? "A removed item"
+  const each = parsePence(price)
+  const badPrice = price.trim() !== "" && each === undefined
+  const next = { ...edit, each }
+  const total = editTotal(line, next)
+  const storeName = (id: string | null) => (id === null ? "Store not known" : (db.stores.find((s) => s.id === id)?.name ?? "A removed store"))
+  const priceText = (p?: number) => (p === undefined ? "no price" : money(p))
+  const dayText = (day: string) => shortDate(`${day}T12:00:00`)
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (badPrice || !next.day || next.day > todayIso()) return
+    const changes = [
+      next.storeId !== was.storeId && `${storeName(was.storeId)} → ${storeName(next.storeId)}`,
+      next.day !== was.day && `${dayText(was.day)} → ${dayText(next.day)}`,
+      next.qty !== was.qty && `${was.qty} → ${next.qty}`,
+      next.each !== was.each && `${priceText(was.each)} → ${priceText(next.each)}${next.each !== undefined && next.qty > 1 ? " each" : ""}`,
+    ].filter(Boolean).join(", ")
+    if (changes) {
+      const id = actions.correctPurchase(correction(line, next, rows, items), name, changes)
+      toast(`Changed the ${name} purchase`, { description: changes, action: { label: "Undo", onClick: () => actions.undo(id) } })
+    }
+    onClose()
+  }
+
+  return (
+    <li className="border-b border-border py-3">
+      <form aria-label={`Edit ${name}`} onSubmit={save} className="flex flex-col gap-4 rounded-lg border border-border bg-card/40 p-4">
+        <span className="text-[13px] leading-snug font-semibold">{name}</span>
+        <div className="grid grid-cols-2 gap-x-5 gap-y-4">
+          <div className={field}>
+            <span className={fieldLabel}>Store</span>
+            <Select value={edit.storeId ?? UNKNOWN} onValueChange={(v) => setEdit({ ...edit, storeId: v === UNKNOWN ? null : v })}>
+              <SelectTrigger size="sm" className="w-full" aria-label="Store" autoFocus><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {db.stores.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                {was.storeId !== null && !db.stores.some((s) => s.id === was.storeId) && <SelectItem value={was.storeId}>A removed store</SelectItem>}
+                <SelectItem value={UNKNOWN}>Store not known</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <label className={field}>
+            <span className={fieldLabel}>Date</span>
+            <input type="date" required className={fieldInput} value={edit.day} max={todayIso()} onChange={(e) => setEdit({ ...edit, day: e.target.value })} />
+          </label>
+          <div className={field}>
+            <span className={fieldLabel}>Units</span>
+            <span className="flex h-9 items-center gap-2 text-sm">
+              <Stepper value={edit.qty} min={1} label="Units" onChange={(qty) => setEdit({ ...edit, qty })} />
+              {item && unitWord(item, edit.qty)}
+            </span>
+          </div>
+          <label className={field}>
+            <span className={fieldLabel}>Price each</span>
+            <span className="flex items-center gap-1 border-b border-input focus-within:border-primary">
+              <span aria-hidden="true" className="text-sm text-muted-foreground">£</span>
+              <input className={cn(fieldInput, "border-0")} inputMode="decimal" placeholder="No price" value={price} aria-invalid={badPrice} onChange={(e) => setPrice(e.target.value)} />
+            </span>
+            {badPrice && <span role="alert" className="text-xs text-destructive">Use a price like 2.50</span>}
+          </label>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[13px] tabular-nums">{total === undefined ? "No price, not counted" : `Total ${money(total)}`}</span>
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+            <Button type="submit" size="sm" disabled={badPrice}>Save</Button>
+          </div>
+        </div>
+      </form>
+    </li>
+  )
+}
+
+function Line({ line, storeId, rows }: { line: SpendLine; storeId: string | null; rows: FactRow[] }) {
   const { items } = usePantry()
+  // "closed" is after an edit: the pencil takes the focus back.
+  const [editing, setEditing] = React.useState<"no" | "yes" | "closed">("no")
   const item = items[line.itemId]
   const n = Math.abs(line.qty)
   const sub = [
@@ -26,9 +117,10 @@ function Line({ line }: { line: SpendLine }) {
     line.pence && line.unpriced ? without(line.unpriced) : "",
   ].filter(Boolean).join(" · ")
   const noPrice = !line.pence && line.each === undefined
+  if (editing === "yes") return <EditLine line={line} storeId={storeId} rows={rows} onClose={() => setEditing("closed")} />
   return (
-    <li className="flex items-start justify-between gap-4 border-b border-border py-2.5">
-      <div className="flex min-w-0 flex-col gap-0.5">
+    <li className="flex items-start gap-2 border-b border-border py-2.5">
+      <div className="mr-2 flex min-w-0 flex-1 flex-col gap-0.5">
         {item ? (
           <a href={href({ name: "home", item: line.itemId })} className="self-start text-[13px] leading-snug font-semibold underline-offset-2 hover:underline">{item.name}</a>
         ) : (
@@ -44,11 +136,17 @@ function Line({ line }: { line: SpendLine }) {
           {pounds(line.pence)}
         </span>
       )}
+      {/* A tick taken back on its own isn't a purchase to put right. */}
+      {line.qty > 0 ? (
+        <Button variant="ghost" size="icon-xs" className="-my-1 text-muted-foreground" autoFocus={editing === "closed"} aria-label={`Edit the ${item?.name ?? "removed item"} purchase`} title="Edit" onClick={() => setEditing("yes")}>
+          <PencilIcon />
+        </Button>
+      ) : <span className="w-7 shrink-0" />}
     </li>
   )
 }
 
-function Trip({ trip }: { trip: SpendTrip }) {
+function Trip({ trip, rows }: { trip: SpendTrip; rows: FactRow[] }) {
   const { db } = usePantry()
   const [all, setAll] = React.useState(false)
   const name = trip.storeId === null ? "Store not known" : (db.stores.find((s) => s.id === trip.storeId)?.name ?? "A removed store")
@@ -60,14 +158,14 @@ function Trip({ trip }: { trip: SpendTrip }) {
           <h4 className="text-[15px] leading-snug font-semibold">{name}</h4>
           <span className="text-xs text-muted-foreground">{sub}</span>
         </div>
-        <span className="shrink-0 text-[15px] leading-snug font-semibold whitespace-nowrap tabular-nums">
+        <span className="mr-9 shrink-0 text-[15px] leading-snug font-semibold whitespace-nowrap tabular-nums">
           {trip.estimated > 0 && <EstimateMark tip="Includes estimated prices" />}
           {/* Nothing in it had a price: £0.00 would look free. */}
           {!trip.pence && trip.unpriced === trip.lines.length ? "–" : pounds(trip.pence)}
         </span>
       </div>
       <ul className="flex flex-col">
-        {(all ? trip.lines : trip.lines.slice(0, SHOWN)).map((l) => <Line key={l.itemId} line={l} />)}
+        {(all ? trip.lines : trip.lines.slice(0, SHOWN)).map((l) => <Line key={l.itemId} line={l} storeId={trip.storeId} rows={rows} />)}
       </ul>
       {!all && trip.lines.length > SHOWN && (
         <Button variant="link" className="mt-3 h-auto self-start p-0 text-xs normal-case tracking-normal" aria-label={`Show all ${trip.lines.length} from ${name}`} onClick={() => setAll(true)}>
@@ -126,7 +224,7 @@ export function Spending() {
       {s.days.map((d) => (
         <section key={d.day} aria-label={dayName(d.day)} className="flex flex-col gap-5">
           <h3><Eyebrow className="text-[12px] text-foreground">{dayName(d.day)}</Eyebrow></h3>
-          {d.trips.map((t) => <Trip key={`${t.storeId} ${t.at}`} trip={t} />)}
+          {d.trips.map((t) => <Trip key={`${t.storeId} ${t.at}`} trip={t} rows={rows} />)}
         </section>
       ))}
     </div>

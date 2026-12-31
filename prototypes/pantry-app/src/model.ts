@@ -54,6 +54,15 @@ export type Fact =
   | { kind: "used"; itemId: string; qty: number }
   | { kind: "threw"; itemId: string; qty: number; pence?: number; estimate?: boolean }
   | { kind: "cooked"; recipeId: string }
+  | Corrected
+
+/**
+ * A purchase put right by hand in History's Spending tab (31 Dec 2026). It stands in for what the entries in `of`
+ * say was bought of the item, including earlier corrections of it, so nothing already written is changed and undoing
+ * it brings back what was there. `on` is when it was bought; a null store is one that isn't known. `factsIn` in
+ * insights-model.ts turns it into a bought fact.
+ */
+export type Corrected = { kind: "corrected"; itemId: string; of: string[]; on: string; qty: number; pence?: number; estimate?: boolean; storeId: string | null; shopId?: string }
 
 /**
  * How a change counts, for the actions that do. The facts come from each item's stock before and after, so a run
@@ -337,6 +346,12 @@ export const addedWhen = (iso: string) => (isToday(iso) ? "today" : shortDate(is
 // ---------- text ----------
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+/** 285 as "2.85", for a price field; nothing for no price. */
+export const penceText = (p?: number) => (p ? (p / 100).toFixed(2) : "")
+export function parsePence(text: string) {
+  const v = parseFloat(text.replace(/[£,\s]/g, ""))
+  return Number.isFinite(v) && v > 0 ? Math.round(v * 100) : undefined
+}
 export const money = (pence: number) => `£${(pence / 100).toFixed(2)}`
 /** "a", "a and b", "a, b and c". */
 export function nameList(names: string[]) {

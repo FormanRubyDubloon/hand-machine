@@ -15,7 +15,7 @@ import { Switch } from "@/components/ui/switch"
 import {
   addListBox, aisleTiles, aisleTitle, amountOf, cap, categoriesAtoZ, dateText, daysUntil, entryTotal, haveText, isBulk, isStaple, listBox, locationLabel, locations,
   lower, matchesName, measureText, money, nameList, needOf, normalise, openUnit, plural, recipesUsing, shortfall, todayIso, unitNames, unitsOf, whenText,
-  itemAisle, tagsOf, withAisle, withTags, withUnits, type AisleValue, type Item, type ListBox, type Location, type Store, type Unit,
+  itemAisle, tagsOf, withAisle, withTags, withUnits, type AisleValue, type Item, type ListBox, type Location, type Store, type Unit, parsePence, penceText,
 } from "../model"
 import { navigate } from "../router"
 import { usePantry } from "../state"
@@ -56,11 +56,6 @@ function parseSize(text: string): Item["packSize"] | null {
 }
 const sizeText = (i: Item) => (i.packSize ? measureText(i.packSize.amount, i.packSize.measure) : "")
 
-const penceText = (p?: number) => (p ? (p / 100).toFixed(2) : "")
-function parsePence(text: string) {
-  const v = parseFloat(text.replace(/[£,\s]/g, ""))
-  return Number.isFinite(v) && v > 0 ? Math.round(v * 100) : undefined
-}
 const splitNames = (text: string) => text.split(",").map((s) => s.trim()).filter(Boolean)
 
 /** "in the Fridge", "on the Counter", "in Other". */
