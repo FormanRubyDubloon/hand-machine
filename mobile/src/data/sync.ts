@@ -28,7 +28,9 @@ export type SyncOutcome = {
 const toRow = (h: HistoryEntry): HistoryRow => ({
   id: h.id, at: h.at, who: h.who, title: h.title, detail: h.detail ?? null, item_ids: h.itemIds ?? [],
   recipe_id: h.recipeId ?? null, undo: h.undo ?? null, undone: !!h.undone, redo: h.redo ?? null, key: h.key ?? null,
-  ...(h.facts?.length ? { facts: h.facts } : {}),
+  // Null when there are none, never left out: a run of taps that nets out is sent again under the same id, and a missing
+  // column keeps its old value, so a tick taken back would stay in Spending (31 Dec 2026).
+  facts: h.facts?.length ? h.facts : null,
 })
 
 /** True when Supabase couldn't be reached at all, as opposed to it saying no. */
