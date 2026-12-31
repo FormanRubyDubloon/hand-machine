@@ -3,7 +3,7 @@
 // 20 unless set in its settings) and the store's named places (Freezer, Tills…) with Add a place. Higher went on
 // 24 Nov 2026 (Isaac's change): Edit store, by the store's name, is where to set more aisles. When the item
 // has no aisle and its tags make a clear guess (27 Nov 2026, src/logic/aisle-guesses.ts), the guessed tile is outlined
-// and a line says why; one tap takes it. Skip leaves it blank; it asks again the next time the list opens.
+// and a line says why; one tap takes it. Not now leaves it blank (the item stays ticked; "Skip" read as skipping the item); it asks again the next time the list opens.
 // Ticked off with no price (31 Dec 2026, Isaac): it asks for that here too. Missing both, the price and the aisle are
 // on one sheet, where a tile only chooses, and Save keeps whatever you've filled in. Missing only the price, there are
 // no tiles, and it doesn't need a store.
@@ -189,7 +189,7 @@ export default function AislePrompt() {
         {from === "tick" && got !== undefined && <Button kind="secondary" label="Undo" accessibilityLabel={`Undo ticking off ${name}`} onPress={undoTick} style={{ flex: 1 }} />}
         {asks.price && (price.trim() || chosen !== null)
           ? <Button kind="primary" label="Save" disabled={wrong} onPress={save} style={{ flex: 1 }} />
-          : <Button kind={from === "tick" ? "secondary" : "primary"} label={from === "tick" ? "Skip" : "Done"} onPress={() => router.back()} style={{ flex: 1 }} />}
+          : <Button kind={from === "tick" ? "secondary" : "primary"} label={from === "tick" ? "Not now" : "Done"} onPress={() => router.back()} style={{ flex: 1 }} />}
       </View>
     </AboveKeyboard>
   )
