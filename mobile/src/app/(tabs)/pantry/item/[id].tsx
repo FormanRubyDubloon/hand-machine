@@ -7,6 +7,7 @@ import * as React from "react"
 import { Platform, ScrollView, Text, View } from "react-native"
 import { aisleTitle, isBulk, isStaple, itemAisle, shortfall, locationLabel, tagsOf, type Location } from "../../../../../../prototypes/pantry-app/src/model"
 import { useStore } from "../../../../data/store"
+import { oneStore } from "../../../../logic/shop-at"
 import { acceptGuesses, guessFor, guessReason } from "../../../../logic/aisle-guesses"
 import { addOne, approve, openOne, setOpenLow, setLocation, setMin, setNotes, setStores, setUseBy, usedOne } from "../../../../logic/actions"
 import { expiryText, orList, stockStatus } from "../../../../logic/phrases"
@@ -30,14 +31,19 @@ export default function PantryItem() {
     )
   }
   const name = item.name.toLowerCase()
-  const store = state.stores.find((s) => s.id === state.storeId) ?? state.stores[0]
-  const aisle = itemAisle(item, store)
+  // The aisle in the store you're in or, with All stores or several picked, in each of the item's own stores, as the
+  // web's item panel does (31 Dec 2026).
+  const one = oneStore(state)
+  const aisleStores = (one ? [one] : state.stores.filter((s) => item.where.includes(s.id))).filter((s) => !s.noAisleNumbers)
   // No aisle here yet: the guess from its tags, if there's a clear one (27 Nov 2026). The aisle field shows it with a
   // Guess pill (Isaac's change); tapping it opens the aisle question with the guess outlined. "Looks right, save it"
   // on a new item takes it, since the New box calls its aisle a guess.
-  const guess = store && aisle === null ? guessFor(state, store, item) : null
-  const guessTitle = guess ? aisleTitle(guess.aisle) : ""
-  const guessWhy = guess ? guessReason(guess, state.categories.find((k) => k.id === guess.tagId)?.name ?? "tagged") : ""
+  const aisles = aisleStores.map((store) => {
+    const aisle = itemAisle(item, store)
+    return { store, aisle, guess: aisle === null ? guessFor(state, store, item) : null }
+  })
+  const guesses = aisles.flatMap((a) => (a.guess ? [a.guess] : []))
+  const guessesText = aisles.flatMap((a) => (a.guess ? [`${aisleTitle(a.guess.aisle).toLowerCase()} at ${a.store.name}`] : [])).join(", ")
   const tagList = tagsOf(item).map((t) => state.categories.find((k) => k.id === t)).filter((k): k is NonNullable<typeof k> => !!k)
   const tags = tagList.map((k) => k.name)
   const bulk = isBulk(item)
@@ -55,7 +61,7 @@ export default function PantryItem() {
 
   const storeNames = (ids: string[]) => state.stores.filter((st) => ids.includes(st.id)).map((st) => st.name)
   const pickStores = (ids: string[]) =>
-    change((s) => setStores(s, id, ids), note(ids.length ? `${item.name}: buy at ${orList(storeNames(ids))}` : `${item.name}: any store`, `stores:${id}`))
+    change((s) => setStores(s, id, ids), note(ids.length ? `${item.name}: buy at ${orList(storeNames(ids))}` : `${item.name}: no store`, `stores:${id}`))
 
   return (
     <View style={{ flex: 1 }}>
@@ -74,8 +80,8 @@ export default function PantryItem() {
           <InfoBox>
             <Body><Text style={{ fontFamily: font.bold }}>New.</Text> Its aisle and where it lives are guesses. Change them below if they're wrong.</Body>
             <Button label="Looks right, save it" height={48} onPress={() => {
-              change((s) => approve(guess ? acceptGuesses(s, [guess]) : s, id), note(`Checked ${name}${guess ? `, ${guessTitle.toLowerCase()} at ${store?.name}` : ""}`))
-              say(guess ? `Saved ${name}, in ${guessTitle.toLowerCase()}.` : `Saved ${name}.`)
+              change((s) => approve(acceptGuesses(s, guesses), id), note(`Checked ${name}${guessesText ? `, ${guessesText}` : ""}`))
+              say(`Saved ${name}${guessesText ? `, ${guessesText}` : ""}.`)
             }} />
           </InfoBox>
         )}
@@ -122,28 +128,29 @@ export default function PantryItem() {
           </View>
         </View>
 
-        {store && !store.noAisleNumbers && (
+        {aisles.map(({ store, aisle, guess }) => (
           <AisleField
+            key={store.id}
             label={`Aisle at ${store.name}`}
-            value={aisle !== null ? aisleTitle(aisle) : guess ? guessTitle : null}
+            value={aisle !== null ? aisleTitle(aisle) : guess ? aisleTitle(guess.aisle) : null}
             guess={!!guess}
-            why={guessWhy}
-            onPress={() => router.push({ pathname: "/aisle", params: { id, from: "edit" } })}
+            why={guess ? guessReason(guess, state.categories.find((k) => k.id === guess.tagId)?.name ?? "tagged") : ""}
+            onPress={() => router.push({ pathname: "/aisle", params: { id, from: "edit", store: store.id } })}
           />
-        )}
+        ))}
 
         {state.stores.length > 1 && (
           <View style={{ gap: 8 }}>
-            {/* Any number of stores (31 Dec 2026). Any store is none chosen: tapping it clears the others. */}
+            {/* Any number of stores (31 Dec 2026). No store is none chosen: tapping it clears the others. */}
             <Label>Stores</Label>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              <Chip label="Any store" on={!item.where.length} onPress={() => pickStores([])} />
+              <Chip label="No store" on={!item.where.length} onPress={() => pickStores([])} />
               {state.stores.map((st) => {
                 const on = item.where.includes(st.id)
                 return <Chip key={st.id} label={st.name} on={on} onPress={() => pickStores(on ? item.where.filter((x) => x !== st.id) : [...item.where, st.id])} />
               })}
             </View>
-            <Caption>{item.where.length ? `Only on the list when you shop at ${orList(storeNames(item.where))}.` : "On the list wherever you shop."}</Caption>
+            <Caption>{item.where.length ? "On the list for the stores picked here, and under All stores." : "On the list under All stores and No store."}</Caption>
           </View>
         )}
 

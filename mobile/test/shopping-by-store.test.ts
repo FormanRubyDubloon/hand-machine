@@ -1,58 +1,106 @@
 import { describe, expect, it } from "vitest"
 import { demoState } from "../src/data/demo"
-import type { PhoneState } from "../src/data/state"
-import { chooseStore, clearShop, skip, skipRows, unskipAll } from "../src/logic/actions"
-import { elsewhereRows, filtersOn, leftAfter, NO_FILTER, refreshShop, rowsOf, shopGroups, shownRows, whereNext } from "../src/logic/list"
+import { emptyState, type PhoneState } from "../src/data/state"
+import { addNew, chooseStores, clearShop, removeStore, skip, skipRows, unskipAll } from "../src/logic/actions"
+import { asksForAisle, elsewhereRows, elsewhereText, leftAfter, refreshShop, rowsOf, shopGroups, shownRows, whereNext } from "../src/logic/list"
+import { boughtAtStore, NO_STORE, oneStore, toggleShopAt } from "../src/logic/shop-at"
 
 const start = (): PhoneState => {
   const s = demoState()
-  return { ...s, shop: refreshShop(null, s.items) }
+  // Shopping at Sainsbury's, with everything set to it.
+  const items = Object.fromEntries(Object.entries(s.items).map(([id, i]) => [id, { ...i, where: ["sainsburys"] }]))
+  return { ...s, items, shopAt: ["sainsburys"], shop: refreshShop(null, items) }
 }
-const other = (s: PhoneState) => s.stores.find((x) => x.id !== s.storeId)!.id
+const other = (s: PhoneState) => s.stores.find((x) => x.id !== s.shopAt[0])!.id
 
-describe("The store's list (31 Dec 2026)", () => {
-  const set = (s: PhoneState, where: Record<string, string[]>): PhoneState =>
-    ({ ...s, items: { ...s.items, ...Object.fromEntries(Object.entries(where).map(([id, w]) => [id, { ...s.items[id], where: w }])) } })
-  const ids = (s: PhoneState) => shownRows(s).map((r) => r.id)
+const set = (s: PhoneState, where: Record<string, string[]>): PhoneState =>
+  ({ ...s, items: { ...s.items, ...Object.fromEntries(Object.entries(where).map(([id, w]) => [id, { ...s.items[id], where: w }])) } })
+const ids = (s: PhoneState) => shownRows(s).map((r) => r.id)
 
-  it("shows items with the store among theirs and items with none, and hides other stores' items", () => {
+describe("Shop at (31 Dec 2026)", () => {
+  // Eggs at both stores, rice only at the other, sardines with no store.
+  const both = () => {
     const s = start()
-    const t = set(s, { eggs: [s.storeId, other(s)], rice: [other(s)] })
-    expect(ids(t)).toEqual(expect.arrayContaining(["eggs", "sardines"]))
-    expect(ids(t)).not.toContain("rice")
-    expect(shopGroups(t).flatMap((g) => g.rows.map((r) => r.id))).not.toContain("rice")
-    // At the other store: all three.
-    expect(ids(chooseStore(t, other(t)))).toEqual(expect.arrayContaining(["eggs", "rice", "sardines"]))
+    return set(s, { eggs: ["sainsburys", "tesco"], rice: ["tesco"], sardines: [] })
+  }
+
+  it("opens on All stores, which shows everything, and so does a phone that had one store saved", () => {
+    expect(emptyState().shopAt).toEqual([])
+    const s = { ...both(), shopAt: [] }
+    expect(ids(s).length).toBe(rowsOf(s).length)
+    expect(elsewhereText(s)).toBe("")
   })
 
-  it("counts what's hidden as still to get, and Where next offers its store", () => {
-    const s = start()
-    const t = set(s, { rice: [other(s)] })
-    expect(elsewhereRows(t).map((r) => r.id)).toEqual(["rice"])
-    expect(leftAfter(skip(t, "eggs")).map((r) => r.id).sort()).toEqual(["eggs", "rice"])
-    expect(whereNext(t).map((n) => [n.store.id, n.rows.map((r) => r.id)])).toEqual([[other(s), ["rice"]]])
+  it("shows only what's set to the stores picked, leaving out items with no store", () => {
+    expect(ids(both())).toContain("eggs")
+    expect(ids(both())).not.toEqual(expect.arrayContaining(["rice"]))
+    expect(ids(both())).not.toContain("sardines")
+    const two = chooseStores(both(), ["sainsburys", "tesco"])
+    expect(ids(two)).toEqual(expect.arrayContaining(["eggs", "rice"]))
+    expect(ids(two)).not.toContain("sardines")
+  })
+
+  it("has No store, picked on its own", () => {
+    expect(toggleShopAt(["sainsburys", "tesco"], NO_STORE)).toEqual([NO_STORE])
+    expect(toggleShopAt([NO_STORE], "tesco")).toEqual(["tesco"])
+    expect(toggleShopAt(["tesco"], "sainsburys")).toEqual(["tesco", "sainsburys"])
+    // The last one off is All stores again.
+    expect(toggleShopAt(["tesco"], "tesco")).toEqual([])
+    const s = chooseStores(both(), [NO_STORE])
+    expect(ids(s)).toContain("sardines")
+    expect(ids(s)).not.toContain("eggs")
+  })
+
+  it("says what's left out", () => {
+    const s = set(both(), { candles: [] })
+    const none = elsewhereRows(s).filter((r) => !r.item.where.length).length
+    expect(elsewhereText(s)).toBe(`1 thing for other stores and ${none} with no store`)
+  })
+
+  it("walks the aisles and asks for them only with one store picked", () => {
+    const one = both()
+    expect(oneStore(one)!.id).toBe("sainsburys")
+    expect(asksForAisle(one, one.items.sardines)).toBe(true)
+    for (const at of [[], ["sainsburys", "tesco"], [NO_STORE]]) {
+      const s = { ...one, shopAt: at }
+      expect(oneStore(s)).toBeUndefined()
+      expect(shopGroups(s).map((g) => g.title)).toEqual(["A to Z"])
+      expect(asksForAisle(s, s.items.sardines)).toBe(false)
+    }
+    // With a single store in the pantry, All stores is that store.
+    expect(oneStore({ ...one, stores: one.stores.slice(0, 1), shopAt: [] })!.id).toBe("sainsburys")
+  })
+
+  it("counts what's left out as still to get, and Where next offers where it is", () => {
+    const s = both()
+    expect(leftAfter(skip(s, "eggs")).map((r) => r.id)).toEqual(expect.arrayContaining(["eggs", "rice", "sardines"]))
+    const next = whereNext(s)
+    expect(next.map((n) => n.id)).toEqual(["tesco", NO_STORE])
+    expect(next[0].rows.map((r) => r.id)).toEqual(["rice"])
     // Ordered, it's coming, so there's nothing left to get.
-    expect(elsewhereRows({ ...t, items: { ...t.items, rice: { ...t.items.rice, ordered: true } } })).toEqual([])
+    expect(elsewhereRows({ ...s, items: { ...s.items, rice: { ...s.items.rice, ordered: true } } }).map((r) => r.id)).not.toContain("rice")
   })
-})
 
-describe("Only items for this store", () => {
-  it("shows only what's set to this store: another store's and any store's items are hidden", () => {
-    const s = start()
-    const eggs = { ...s.items.eggs, where: [other(s)] }
-    const rice = { ...s.items.rice, where: [s.storeId] }
-    const t = { ...s, items: { ...s.items, eggs, rice }, filter: { ...NO_FILTER, thisStore: true } }
-    const ids = shownRows(t).map((r) => r.id)
-    expect(ids).not.toContain("eggs")
-    expect(ids).toContain("rice")
-    // An item for any store (no store chosen) is hidden too (Isaac's change, 26 Nov 2026).
-    expect(ids).not.toContain(rowsOf(t).find((r) => r.item.where.length === 0)!.id)
-    expect(ids).toEqual(["rice"])
-    expect(filtersOn(t.filter)).toBe(1)
-    // Off, items for any store come back; another store's stay hidden.
-    const off = shownRows({ ...t, filter: undefined }).map((r) => r.id)
-    expect(off).toContain(rowsOf(t).find((r) => r.item.where.length === 0)!.id)
-    expect(off).not.toContain("eggs")
+  it("gives something new the stores picked, so it shows on the list it was added to", () => {
+    const one = addNew(both(), "Samphire", "")
+    expect(one.state.items[one.id].where).toEqual(["sainsburys"])
+    expect(ids(one.state)).toContain(one.id)
+    const all = addNew({ ...both(), shopAt: [] }, "Samphire", "")
+    expect(all.state.items[all.id].where).toEqual([])
+  })
+
+  it("lets go of a store that's removed, and is All stores again when it was the only one", () => {
+    expect(removeStore(both(), "sainsburys").shopAt).toEqual([])
+    expect(removeStore(chooseStores(both(), ["sainsburys", "tesco"]), "sainsburys").shopAt).toEqual(["tesco"])
+  })
+
+  it("counts a tick-off for the store you're in, or the only store the item is set to", () => {
+    const s = both()
+    expect(boughtAtStore(s, ["sardines"])).toBe("sainsburys")
+    const all = { ...s, shopAt: [] }
+    expect(boughtAtStore(all, ["rice"])).toBe("tesco")
+    expect(boughtAtStore(all, ["eggs"])).toBeUndefined()
+    expect(boughtAtStore(all, ["rice", "sardines"])).toBeUndefined()
   })
 })
 
@@ -84,10 +132,10 @@ describe("Skip this shop", () => {
   })
 
   it("comes back when you change store, bring it back, or start a new list", () => {
-    const t = skip(start(), "eggs")
-    expect(shownRows(chooseStore(t, other(t))).map((r) => r.id)).toContain("eggs")
+    const t = skip(set(start(), { eggs: ["sainsburys", "tesco"] }), "eggs")
+    expect(shownRows(chooseStores(t, [other(t)])).map((r) => r.id)).toContain("eggs")
     // Choosing the store you're already in keeps it skipped.
-    expect(shownRows(chooseStore(t, t.storeId)).map((r) => r.id)).not.toContain("eggs")
+    expect(shownRows(chooseStores(t, [t.shopAt[0]])).map((r) => r.id)).not.toContain("eggs")
     expect(shownRows({ ...t, shop: unskipAll(t.shop!) }).map((r) => r.id)).toContain("eggs")
     expect(shownRows(clearShop(t)).map((r) => r.id)).toContain("eggs")
   })

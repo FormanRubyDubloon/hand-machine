@@ -11,7 +11,7 @@ import { needOf, soonest } from "../../../../../prototypes/pantry-app/src/model"
 import { useStore } from "../../../data/store"
 import { guessesToCheck } from "../../../logic/aisle-guesses"
 import { dateLine, greeting, homeSummary, tonightLabel, tonightLine, tonightPicks } from "../../../logic/home"
-import { forStore } from "../../../logic/list"
+import { shopAtText, showsAt } from "../../../logic/shop-at"
 import { expiryText, plural } from "../../../logic/phrases"
 import { recipeRows } from "../../../logic/recipes"
 import { TonightPotArt } from "../../../ui/art"
@@ -29,13 +29,15 @@ export default function Home() {
   const now = new Date()
 
   const seeSoon = () => router.navigate({ pathname: "/pantry/browse", params: { all: "1", show: "soon" } })
-  const store = state.stores.find((s) => s.id === state.storeId) ?? state.stores[0]
-  const guesses = guessesToCheck(state).length
-  // The shop bar counts what's for the store you're in, as the list does. With nothing for it but things for other
-  // stores, it counts them all and leaves the store's name out (31 Dec 2026).
-  const toBuyHere = Object.values(state.items).filter((i) => needOf(i) > 0 && !i.ordered && forStore(i, store?.id)).length
+  const toGuess = guessesToCheck(state)
+  const guesses = toGuess.length
+  const guessStores = state.stores.filter((s) => toGuess.some((g) => g.storeId === s.id))
+  const guessAt = guessStores.length === 1 ? guessStores[0].name : plural(guessStores.length, "store")
+  // The shop bar counts what's for the stores picked, as the list does. With nothing for them but things
+  // elsewhere, it counts them all and leaves the stores out (31 Dec 2026).
+  const toBuyHere = Object.values(state.items).filter((i) => needOf(i) > 0 && !i.ordered && showsAt(i, state.shopAt)).length
   const toBuy = toBuyHere || home.toBuy
-  const shopSub = [toBuyHere ? store?.name : "", home.lowOrOut ? `${home.lowOrOut} low or out` : ""].filter(Boolean).join(" · ")
+  const shopSub = [toBuyHere ? shopAtText(state) : "", home.lowOrOut ? `${home.lowOrOut} low or out` : ""].filter(Boolean).join(" · ")
 
   const row = (key: string, title: string, sub: string, onPress: () => void, label: string) => (
     <Press key={key} onPress={onPress} accessibilityLabel={label} style={{ minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderBottomColor: c.line, paddingVertical: 10 }}>
@@ -82,9 +84,9 @@ export default function Home() {
         {home.toReview > 0 &&
           row("review", plural(home.toReview, "new item to review", "new items to review"), "", () => router.navigate({ pathname: "/pantry/browse", params: { review: "1" } }), plural(home.toReview, "new item to review", "new items to review"))}
 
-        {/* Aisle guesses from tags (27 Nov 2026): a single row, only when there are some for the store you're in. */}
-        {guesses > 0 && !!store &&
-          row("aisles", plural(guesses, "aisle guess", "aisle guesses") + " to check", `At ${store.name}, from your tags`, () => router.navigate({ pathname: "/pantry/browse", params: { review: "aisles" } }), `${plural(guesses, "aisle guess", "aisle guesses")} to check at ${store.name}`)}
+        {/* Aisle guesses from tags (27 Nov 2026): a single row, only when there are some for the stores picked, or any store. */}
+        {guesses > 0 &&
+          row("aisles", plural(guesses, "aisle guess", "aisle guesses") + " to check", `At ${guessAt}, from your tags`, () => router.navigate({ pathname: "/pantry/browse", params: { review: "aisles" } }), `${plural(guesses, "aisle guess", "aisle guesses")} to check at ${guessAt}`)}
       </ScrollView>
 
       {/* The shop bar, fixed above the safe area (Isaac's choice, 26 Nov 2026); hidden with nothing to buy. */}

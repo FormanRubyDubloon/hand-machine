@@ -78,6 +78,8 @@ function items(): Record<string, Item> {
     out[i.id] = { ...i, aisleAt: { sainsburys: i.categoryId === "frozen" ? "Freezer" : n! } }
   }
   // Two things that aren't in the pantry yet: one from a recipe, one added by hand.
+  // A few with stores, so Shop at has something to do: most things have none.
+  for (const [id, where] of Object.entries({ eggs: ["sainsburys", "tesco"], tomatoes: ["sainsburys"], oil: ["sainsburys"], rice: ["tesco"] })) if (out[id]) out[id] = { ...out[id], where }
   out.parsley = normalise({ id: "parsley", name: "Parsley", type: "counted", inStock: 0, target: 0, categoryId: "fruit-and-veg", where: [], location: "fridge", review: true, entries: [{ source: { kind: "recipe", recipe: "Sardine linguine" }, qty: 1 }] })
   out.candles = normalise({ id: "candles", name: "Birthday candles", type: "counted", inStock: 0, target: 0, categoryId: "", where: [], oneOff: true, entries: [{ source: { kind: "hand" }, qty: 1 }] })
   return out
@@ -118,6 +120,6 @@ export function demoState(): PhoneState {
     ...emptyState(),
     owner: { id: "demo", email: "demo@collca.app" },
     items: all, categories: clone(categories), stores: clone(stores), recipes: clone(recipes),
-    synced, storeId: "sainsburys", syncedAt: new Date().toISOString(),
+    synced, syncedAt: new Date().toISOString(),
   }
 }

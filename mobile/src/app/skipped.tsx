@@ -8,6 +8,7 @@ import { useStore } from "../data/store"
 import { skip, unskipAll } from "../logic/actions"
 import { rowsOf } from "../logic/list"
 import { count } from "../logic/phrases"
+import { oneStore } from "../logic/shop-at"
 import { Button, Caption, Press } from "../ui/kit"
 import { SheetHeader } from "../ui/sheet"
 import { font, useColours } from "../ui/theme"
@@ -17,7 +18,7 @@ export default function Skipped() {
   const c = useColours()
   const insets = useSafeAreaInsets()
   const rows = rowsOf(state).filter((r) => r.skipped).sort((a, b) => a.item.name.localeCompare(b.item.name))
-  const store = state.stores.find((s) => s.id === state.storeId)
+  const store = oneStore(state)
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -28,7 +29,7 @@ export default function Skipped() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 20, gap: 12 }}>
         <Caption style={{ fontSize: 15 }}>
           {rows.length
-            ? `Still to buy, just not ${store ? `at ${store.name}` : "this time"}. They come back when you change store or start a new list.`
+            ? `Still to buy, just not ${store ? `at ${store.name}` : "this time"}. They come back when you change stores or start a new list.`
             : "Nothing skipped."}
         </Caption>
         <View style={{ borderTopWidth: rows.length ? 1 : 0, borderTopColor: c.line }}>

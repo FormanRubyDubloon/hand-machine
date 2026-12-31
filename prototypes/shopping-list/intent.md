@@ -29,7 +29,7 @@ Each pantry item records:
 - minimum level
 - tags (optional, any number, such as dairy and breakfast; they don't decide where the item is in a shop)
 - aisle, for each store I shop in (a number, or a named place such as Freezer or Tills; blank until I give it one)
-- stores I buy it at (optional, any number; none means any store)
+- stores I buy it at (optional, any number)
 - location (fridge, freezer, cupboard, counter or other)
 - use-by date
 - bought date (when I last bought it)
@@ -64,18 +64,20 @@ Each recipe records:
 - If I undo the check-off on the phone, the item comes off stock again (and doesn't go into the pantry if it was new).
 - Items that are already in the pantry stay there while they're on the list. If I have none, they show as Out.
 - On the phone I choose how I shop: by aisle or by tag. The list has an Aisles menu and a Tags menu. Aisles shows the list in the order I walk the store (see Aisles) and lets me jump to one aisle. Tags lets me pick a tag, such as everything for the butcher or the greengrocer, and shows only items with it. Items with no tags show under No tag.
-- The list shows what I can buy at the store I've chosen: items set to that store (among others or not) and items with no store. Items set only to other stores are hidden until I choose one of theirs (decided 31 Dec 2026). In the admin app I can also choose several stores at once, or All stores, which shows everything and is how the list opens. There, choosing a store shows only the items set to it; items with no store show under All stores, or under No store, which I choose on its own.
+- I choose which stores the list is for (Shop at), by the same rules in the admin app and on the phone (decided 31 Dec 2026). All stores shows everything and is the default. I can choose several stores at once. Choosing stores shows only the items set to them; items with no store show under All stores, or under No store, which I choose on its own. The list says what it leaves out.
+- With one store chosen, the list follows that store's aisles. With All stores, several or No store it goes A to Z, because aisles belong to a store.
+- Something new I add on the phone while stores are chosen is set to those stores.
 - I can mark an item on the list as Ordered (for example, when I've ordered it online), so I don't also buy it in a shop. It stays on the list, marked Ordered, until it arrives and is no longer needed; then the mark clears by itself. I mark it in the admin app's shopping list or by telling Claude, and the mobile app's shopping list shows it.
 
 **Aisles**
 - Aisles belong to stores, not tags. Each item has its own aisle in each store I shop in, and it starts blank. Tags don't set the aisle.
 - An aisle is a number ("Aisle 4") or a named place I add, such as Freezer or Tills. That is its name on the list.
 - The list walks the store: All items first, then No aisle, then the aisles in number order, then the named places.
-- When I tick off an item that has no aisle in this store, the app asks which aisle it was in: a sheet of number tiles, a way to enter a higher number than the tiles go, and my named places. It starts blank. If I bought more than one, it waits a second or two after my last tap before asking. I can skip it, and it asks again next time.
+- When I've chosen one store and tick off an item that has no aisle there, the app asks which aisle it was in: a sheet of number tiles, a way to enter a higher number than the tiles go, and my named places. It starts blank. If I bought more than one, it waits a second or two after my last tap before asking. I can skip it, and it asks again next time.
 - A setting turns this asking off. With it off, I set aisles from the item or the store's Aisles section instead.
 - A store whose list goes A to Z (it has no aisle numbers) never asks.
 - Each store has an Aisles section showing the aisles used so far and the items in each, so I can fix mistakes. There's nothing to set up first: aisles fill in as I shop.
-- On the phone I can also set an item's aisle for the store I'm in from the item itself.
+- On the phone I can also set an item's aisle from the item itself: for the store I'm in, or for each of its stores when I haven't chosen just one.
 
 **Prices and the estimated total**
 - The shopping list shows an estimated total in the mobile app and the admin app: each item's price times how many to buy, added up. The mobile app has it from its first release.

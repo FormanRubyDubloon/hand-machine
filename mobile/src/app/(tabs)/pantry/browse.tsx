@@ -79,7 +79,7 @@ export default function Browse() {
       <View style={{ paddingHorizontal: space.screen, paddingBottom: 10, flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
         <View style={{ flex: 1, gap: 4 }}>
           <Display size={30}>{title}</Display>
-          <Caption numberOfLines={1}>{onAisles ? `${plural(ag.guesses.length, "guess", "guesses")}${ag.store ? ` at ${ag.store.name}` : ""}` : `${plural(list.length, "item")}${caption ? ` · ${caption}` : ""}`}</Caption>
+          <Caption numberOfLines={1}>{onAisles ? `${plural(ag.guesses.length, "guess", "guesses")}${ag.at ? ` at ${ag.at}` : ""}` : `${plural(list.length, "item")}${caption ? ` · ${caption}` : ""}`}</Caption>
         </View>
         {seeAll && (
           <IconButton label={filtersOnNow ? `Filters, ${filtersOnNow} on` : "Filters"} filled={!!filtersOnNow} onPress={() => router.push("/pantry-filters")}>
@@ -101,10 +101,10 @@ export default function Browse() {
         <>
           <FlatList
             data={ag.guesses}
-            keyExtractor={(g) => g.itemId}
+            keyExtractor={(g) => `${g.storeId}:${g.itemId}`}
             contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 24 }}
-            renderItem={({ item: g }) => <AisleGuessRow g={g} name={ag.nameOf(g)} tag={ag.tagName(g)} onYes={() => ag.yes(g)} onNo={() => ag.no(g)} />}
-            ListEmptyComponent={<Caption style={{ paddingVertical: 20 }}>No aisle guesses to check. They come from the tags of items you've already placed in this store.</Caption>}
+            renderItem={({ item: g }) => <AisleGuessRow g={g} name={ag.nameOf(g)} tag={ag.tagName(g)} store={ag.several ? ag.storeName(g) : undefined} onYes={() => ag.yes(g)} onNo={() => ag.no(g)} />}
+            ListEmptyComponent={<Caption style={{ paddingVertical: 20 }}>No aisle guesses to check. They come from the tags of items you've already placed in a store.</Caption>}
           />
           {ag.guesses.length > 1 && (
             <View style={{ paddingHorizontal: space.screen, paddingTop: 12, paddingBottom: insets.bottom + 12, borderTopWidth: 1, borderTopColor: c.line }}>

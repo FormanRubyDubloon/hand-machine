@@ -6,6 +6,7 @@ import {
 } from "../../../prototypes/pantry-app/src/model"
 import type { PhoneState, Shop } from "../data/state"
 import { bought, refreshShop, unbought } from "./list"
+import { keepShopAt, oneStore, pickedStores } from "./shop-at"
 
 const now = () => new Date().toISOString()
 
@@ -183,9 +184,9 @@ export function gotNow(s: PhoneState, id: string, qty: number): PhoneState {
  */
 export function addNew(s: PhoneState, name: string, categoryId: string, qty = 1, aisle: AisleValue | null = null): { state: PhoneState; id: string } {
   const id = slugId(name, (x) => !!s.items[x])
-  const store = s.stores.find((x) => x.id === s.storeId)
+  const store = oneStore(s)
   const item = normalise({
-    id, name: cap(name.trim()), type: "counted", target: 0, inStock: 0, categoryId, where: [],
+    id, name: cap(name.trim()), type: "counted", target: 0, inStock: 0, categoryId, where: pickedStores(s).map((x) => x.id),
     aisleAt: aisle !== null && store && !store.noAisleNumbers ? { [store.id]: aisle } : undefined,
     location: locationFor(categoryId, s.categories, s.items), review: true, editedAt: now(),
     entries: [{ source: { kind: "hand" }, qty: Math.max(1, qty), at: now() }],
@@ -194,7 +195,7 @@ export function addNew(s: PhoneState, name: string, categoryId: string, qty = 1,
 }
 
 /**
- * The stores an item is bought at, as Collca on the web's item panel sets them: any number, or none for any store
+ * The stores an item is bought at, as Collca on the web's item panel sets them: any number, or none (No store)
  * (one store until 31 Dec 2026). They're kept in the stores' own order and sync as `store_ids`.
  */
 export function setStores(s: PhoneState, id: string, storeIds: string[]): PhoneState {
@@ -332,9 +333,9 @@ export const approve = (s: PhoneState, id: string) => edit(s, id, (x) => ({ ...x
 
 // ---------- stores and aisles ----------
 
-/** Shopping somewhere else: what you skipped in the last store is back on the list. */
-export const chooseStore = (s: PhoneState, storeId: string): PhoneState =>
-  storeId === s.storeId ? { ...s, aisle: 0 } : { ...s, storeId, aisle: 0, shop: s.shop ? unskipAll(s.shop) : s.shop }
+/** Picks what Shop at shows (empty for All stores). A different choice puts what you skipped back on the list. */
+export const chooseStores = (s: PhoneState, shopAt: string[]): PhoneState =>
+  [...shopAt].sort().join() === [...s.shopAt].sort().join() ? { ...s, aisle: 0 } : { ...s, shopAt, aisle: 0, shop: s.shop ? unskipAll(s.shop) : s.shop }
 
 /**
  * Skip this shop (Batch 3, 24 Nov 2026): the row leaves the list while you shop here. Nothing changes in the
@@ -445,10 +446,10 @@ export function addStore(s: PhoneState, name: string): { state: PhoneState; id: 
 export function removeStore(s: PhoneState, storeId: string): PhoneState {
   if (s.stores.length <= 1) return s
   const stores = s.stores.filter((x) => x.id !== storeId)
-  // Items bought at this store go back to any store.
+  // Items bought at this store lose it; one with no others has no store.
   const items = { ...s.items }
   for (const i of Object.values(s.items)) {
     if (i.where.includes(storeId) || i.aisleAt?.[storeId] !== undefined) items[i.id] = { ...withAisle(i, storeId, null), where: i.where.filter((x) => x !== storeId), editedAt: now() }
   }
-  return { ...s, items, stores, storeId: s.storeId === storeId ? stores[0].id : s.storeId, aisle: s.storeId === storeId ? 0 : s.aisle }
+  return { ...s, items, stores, shopAt: keepShopAt(s.shopAt, stores), aisle: s.shopAt.includes(storeId) ? 0 : s.aisle }
 }

@@ -9,6 +9,7 @@ import { fetchRemote, writeHistory, writeRemote, type HistoryRow } from "../../.
 import { syncCategories, syncRecipes, syncStores } from "../../../prototypes/pantry-app/src/sync"
 import { normalise } from "../../../prototypes/pantry-app/src/model"
 import { mergeFields, mergeItems } from "../logic/merge"
+import { keepShopAt } from "../logic/shop-at"
 import type { Conflict, HistoryEntry, Items, PhoneState, Synced } from "./state"
 
 export type SyncOutcome = {
@@ -113,10 +114,10 @@ export function applySync(current: PhoneState, sent: PhoneState, o: SyncOutcome)
   // A clash you've already answered since the sync started stays answered.
   const answered = new Set(sent.conflicts.map((c) => c.itemId).filter((id) => !current.conflicts.some((c) => c.itemId === id)))
   const conflicts = o.next.conflicts.filter((c) => !answered.has(c.itemId))
-  const storeId = stores.some((x) => x.id === current.storeId) ? current.storeId : (stores[0]?.id ?? "")
+  const shopAt = keepShopAt(current.shopAt, stores)
   return {
     ...current,
-    items, categories, stores, recipes, conflicts, storeId,
+    items, categories, stores, recipes, conflicts, shopAt,
     synced: o.synced,
     outbox: current.outbox.filter((h) => !sentIds.has(h.id)),
     syncedAt: new Date().toISOString(),

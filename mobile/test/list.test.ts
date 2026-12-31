@@ -6,7 +6,9 @@ import type { PhoneState } from "../src/data/state"
 
 const start = (): PhoneState => {
   const s = demoState()
-  return { ...s, shop: refreshShop(null, s.items) }
+  // Shopping at Sainsbury's, with everything set to it.
+  const items = Object.fromEntries(Object.entries(s.items).map(([id, i]) => [id, { ...i, where: ["sainsburys"] }]))
+  return { ...s, items, shopAt: ["sainsburys"], shop: refreshShop(null, items) }
 }
 
 describe("the list", () => {
@@ -92,7 +94,7 @@ describe("the list", () => {
 
   it("a store with no aisle numbers lists everything A to Z under one heading", () => {
     const s = start()
-    const t = { ...s, stores: s.stores.map((x) => (x.id === s.storeId ? { ...x, noAisleNumbers: true } : x)) }
+    const t = { ...s, stores: s.stores.map((x) => (x.id === s.shopAt[0] ? { ...x, noAisleNumbers: true } : x)) }
     const aisles = shopGroups(t)
     expect(aisles.map((a) => a.title)).toEqual(["A to Z"])
   })
@@ -201,23 +203,25 @@ describe("Show ordered items", () => {
 describe("shop done: where next", () => {
   it("lists the other stores by how many of the skipped things each sells, most first", () => {
     let s = start()
-    s = { ...s, storeId: "sainsburys", stores: [...s.stores, { id: "corner", name: "Corner shop", aisles: {} }] }
-    s = { ...s, items: { ...s.items, eggs: { ...s.items.eggs, where: ["tesco"] }, rice: { ...s.items.rice, where: ["corner"] } } }
+    s = { ...s, shopAt: ["sainsburys"], stores: [...s.stores, { id: "corner", name: "Corner shop", aisles: {} }] }
+    s = { ...s, items: { ...s.items, eggs: { ...s.items.eggs, where: ["tesco"] }, rice: { ...s.items.rice, where: ["corner"] }, sardines: { ...s.items.sardines, where: [] } } }
     for (const id of ["eggs", "rice", "sardines"]) s = skip(s, id)
     const next = whereNext(s)
-    // Sardines has no store, so every store sells it.
-    expect(next.map((n) => [n.store.id, n.rows.map((r) => r.id).sort()])).toEqual([
-      ["corner", ["rice", "sardines"]],
-      ["tesco", ["eggs", "sardines"]],
+    // Sardines has no store, so it's under No store, last.
+    expect(next.map((n) => [n.id, n.rows.map((r) => r.id).sort()])).toEqual([
+      ["corner", ["rice"]],
+      ["tesco", ["eggs"]],
+      ["-", ["sardines"]],
     ])
-    expect(next.find((n) => n.store.id === "tesco")!.names).toMatch(/^Eggs × 2, /)
+    expect(next.find((n) => n.id === "tesco")!.names).toBe("Eggs × 2")
   })
 
   it("leaves out the store you're in and stores that sell none of it", () => {
-    let s = { ...start(), storeId: "sainsburys" }
+    let s = start()
+    s = { ...s, items: { ...s.items, eggs: { ...s.items.eggs, where: ["sainsburys", "tesco"] } } }
     expect(whereNext(s)).toEqual([])
     s = skip(s, "eggs")
-    expect(whereNext(s).map((n) => n.store.id)).toEqual(["tesco"])
+    expect(whereNext(s).map((n) => n.id)).toEqual(["tesco"])
   })
 })
 

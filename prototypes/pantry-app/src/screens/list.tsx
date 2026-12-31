@@ -114,8 +114,8 @@ function NothingToBuy() {
 /** Shop at's No store (Isaac, 31 Dec 2026): items with no store set. Picked on its own, never with stores. */
 const NO_STORE = "-"
 
-/** Set to this store. An item with no store isn't, so here it shows only under All stores and No store (Isaac, 31 Dec 2026); the phone
-    and Claude still count it for every store (`soldAt`). */
+/** Set to this store. An item with no store isn't, so it shows only under All stores and No store (Isaac, 31 Dec 2026), as on the phone;
+    Claude still counts it for every store (`soldAt`). */
 const setTo = (item: ListRow["item"], storeId: string) => !!item.where?.includes(storeId)
 
 /** Whether a row passes the filters; `skip` leaves one out, so each group's counts show what picking there would give. */
@@ -175,7 +175,7 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
-      <FilterSidebar footer="The phone picks its own store when you start a shop.">
+      <FilterSidebar footer="The phone has its own Shop at, so picking here doesn't change it.">
         <FilterChecks
           label="Shop at"
           value={f.stores}

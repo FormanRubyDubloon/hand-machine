@@ -9,7 +9,7 @@ import { ScrollView, Text, View } from "react-native"
 import { containsText, locationLabel, matchesName, namesOf, needOf } from "../../../prototypes/pantry-app/src/model"
 import { useStore } from "../data/store"
 import { addNew, addToList, gotNow } from "../logic/actions"
-import { forStore } from "../logic/list"
+import { showsAt } from "../logic/shop-at"
 import { count, orList, phrase } from "../logic/phrases"
 import { Body, Button, Caption, Chip, Field, Label, Press, Stepper, type FieldRef } from "../ui/kit"
 import { SheetHeader } from "../ui/sheet"
@@ -52,8 +52,8 @@ export default function Add() {
       ? { title: `Got ${qty} ${name} on the phone`, detail: "Added to the list and ticked off", counts: { as: "shop" } }
       : { title: `Added ${qty} ${name} to the shopping list`, detail: "Added on the phone" })
     router.back()
-    // Set only to other stores, it's on the list but not on this store's, so say where it went (31 Dec 2026).
-    const at = forStore(i, state.storeId) ? "" : ` It shows when you shop at ${orList(state.stores.filter((s) => i.where.includes(s.id)).map((s) => s.name))}.`
+    // On the list, but not for the stores picked, so say where it went (31 Dec 2026).
+    const at = showsAt(i, state.shopAt) ? "" : ` It shows under ${orList(["All stores", ...(i.where.length ? state.stores.filter((s) => i.where.includes(s.id)).map((s) => s.name) : ["No store"])])}.`
     say(got ? `Added and ticked off: ${name}.` : `Added ${qty > 1 ? `${qty} ` : ""}${name} to the list.${at}`)
   }
 

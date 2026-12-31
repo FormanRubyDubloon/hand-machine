@@ -7,13 +7,14 @@ import {
 } from "../../../prototypes/pantry-app/src/model"
 import type { PhoneState, Shop } from "../data/state"
 import { count } from "./phrases"
+import { NO_STORE, oneStore, onlyNoStore, showsAt } from "./shop-at"
 
 /** Shopping by aisle (the walk round the store) or by tag (Batch 4, 24 Nov 2026). Kept on this phone. */
 export type GroupBy = "aisle" | "tag"
 
 /**
- * One heading on the list: an aisle ("Aisle 4", "Freezer", "No aisle"), a tag, or, for a store with no aisle
- * numbers, everything A to Z. `aisle` is set for aisle groups (null for No aisle); `tag` for tag groups ("" for No tag).
+ * One heading on the list: an aisle ("Aisle 4", "Freezer", "No aisle"), a tag, or everything A to Z (a store with
+ * no aisle numbers, or a list for more than one store: aisles belong to a store). `aisle` is set for aisle groups (null for No aisle); `tag` for tag groups ("" for No tag).
  */
 export type Group = { key: string; title: string; aisle?: AisleValue | null; tag?: string; /** The store's label for the aisle ("Dairy and eggs"). */ label?: string }
 
@@ -25,7 +26,7 @@ export function groupKeysOf(item: Item, store: Store | undefined, by: GroupBy): 
     const tags = tagsOf(item)
     return tags.length ? tags.map((t) => `t:${t}`) : ["t:"]
   }
-  if (store?.noAisleNumbers) return ["az"]
+  if (!store || store.noAisleNumbers) return ["az"]
   const a = itemAisle(item, store)
   return [a === null ? "none" : typeof a === "number" ? `n${a}` : `p${a.toLowerCase()}`]
 }
@@ -136,11 +137,10 @@ export type Row = {
 
 /**
  * The list filters: why it's there and how much is left (as on the pantry app's shopping list), Show ordered items
- * (a switch, on unless `hideOrdered`; 26 Nov 2026, it replaced the Ordered stock filter), and Only items for this
- * store (Batch 3), which hides items for any store too (26 Nov 2026). Items set only to other stores are never shown,
- * filter or not (`forStore`; Isaac, 31 Dec 2026).
+ * (a switch, on unless `hideOrdered`; 26 Nov 2026, it replaced the Ordered stock filter). Which stores' items show
+ * is Shop at (src/logic/shop-at.ts); it replaced the Only items for this store filter (Isaac, 31 Dec 2026).
  */
-export type ListFilter = { show: "all" | "staples" | "recipes" | "added"; stock: "all" | "low" | "out"; hideOrdered?: boolean; thisStore?: boolean }
+export type ListFilter = { show: "all" | "staples" | "recipes" | "added"; stock: "all" | "low" | "out"; hideOrdered?: boolean }
 export const NO_FILTER: ListFilter = { show: "all", stock: "all" }
 
 const FILTER_NAMES: Record<string, string> = { staples: "Staples", recipes: "For recipes", added: "Added", low: "Low", out: "Out" }
@@ -150,21 +150,15 @@ const stockOn = (f: ListFilter) => (f.stock === "low" || f.stock === "out" ? f.s
 
 /** The filters that are on, by name: ["Staples", "Out"]. */
 export const filterNames = (f: ListFilter | undefined) =>
-  f ? [...[f.show, stockOn(f) ?? "all"].filter((v) => v !== "all").map((v) => FILTER_NAMES[v]), ...(f.hideOrdered ? ["No ordered"] : []), ...(f.thisStore ? ["This store"] : [])] : []
+  f ? [...[f.show, stockOn(f) ?? "all"].filter((v) => v !== "all").map((v) => FILTER_NAMES[v]), ...(f.hideOrdered ? ["No ordered"] : [])] : []
 
-/** How many filters are on (0 to 4). */
-export const filtersOn = (f: ListFilter | undefined) => (f ? Number(f.show !== "all") + Number(!!stockOn(f)) + Number(!!f.hideOrdered) + Number(!!f.thisStore) : 0)
+/** How many filters are on (0 to 3). */
+export const filtersOn = (f: ListFilter | undefined) => (f ? Number(f.show !== "all") + Number(!!stockOn(f)) + Number(!!f.hideOrdered) : 0)
 
-/** Whether an item is for this store: no store chosen (every store), or this one is among its stores. */
-export const forStore = (i: Item, storeId: string | undefined) => !storeId || i.where.length === 0 || i.where.includes(storeId)
-
-/** Whether an item is set to this store (the This store filter): items for any store don't count. */
-export const onlyAt = (i: Item, storeId: string | undefined) => !storeId || i.where.includes(storeId)
-
-export const matchesFilter = (r: Row, f: ListFilter | undefined, storeId?: string) => {
+export const matchesFilter = (r: Row, f: ListFilter | undefined) => {
   if (!f) return true
   const stock = stockOn(f)
-  return (f.show === "all" || r.group === f.show) && (!stock || r.status === stock) && !(f.hideOrdered && r.ordered) && (!f.thisStore || onlyAt(r.item, storeId))
+  return (f.show === "all" || r.group === f.show) && (!stock || r.status === stock) && !(f.hideOrdered && r.ordered)
 }
 
 /** Why it's on the list, said plainly. */
@@ -202,22 +196,30 @@ export function rowsOf(state: Pick<PhoneState, "items" | "shop">): Row[] {
   })
 }
 
-/**
- * The rows for the store you're in (Isaac, 31 Dec 2026): items with this store among theirs, and items with no store.
- * Items set only to other stores are hidden here and wait for those stores.
- */
-export const storeRows = (state: Pick<PhoneState, "items" | "shop" | "storeId">) => rowsOf(state).filter((r) => forStore(r.item, state.storeId))
+/** The rows for the stores picked in Shop at. Anything else waits for its own store. */
+export const storeRows = (state: Pick<PhoneState, "items" | "shop" | "shopAt">) => rowsOf(state).filter((r) => showsAt(r.item, state.shopAt))
 
-/** Still to get, but only at other stores, so not on this store's list. Ordered ones don't count: they're coming. */
-export const elsewhereRows = (state: Pick<PhoneState, "items" | "shop" | "storeId">) =>
-  rowsOf(state).filter((r) => !r.done && !r.ordered && !forStore(r.item, state.storeId))
+/** Still to get, but not on this list: for other stores, or with no store set. Ordered ones don't count: they're coming. */
+export const elsewhereRows = (state: Pick<PhoneState, "items" | "shop" | "shopAt">) =>
+  rowsOf(state).filter((r) => !r.done && !r.ordered && !showsAt(r.item, state.shopAt))
 
-/** The rows on screen: for this store, not skipped this shop, and let through by the filters. */
-export const shownRows = (state: Pick<PhoneState, "items" | "shop" | "filter" | "storeId">) =>
-  storeRows(state).filter((r) => !r.skipped && matchesFilter(r, state.filter, state.storeId))
+/** What this list leaves out, in words ("4 things for other stores and 2 with no store"), or "" when it's everything. */
+export function elsewhereText(state: Pick<PhoneState, "items" | "shop" | "shopAt">) {
+  const rows = elsewhereRows(state)
+  const none = rows.filter((r) => !r.item.where.length).length
+  const others = rows.length - none
+  const things = (n: number) => `${n} ${n === 1 ? "thing" : "things"}`
+  // Under No store, everything left out has a store, so there are no "other" ones.
+  const forStores = onlyNoStore(state) ? "with a store" : "for other stores"
+  return [others && `${things(others)} ${forStores}`, none && `${others ? none : things(none)} with no store`].filter(Boolean).join(" and ")
+}
 
-/** Everything still to get once this store is done: skipped this shop, or only sold at other stores. */
-export const leftAfter = (state: Pick<PhoneState, "items" | "shop" | "storeId">) => {
+/** The rows on screen: for the stores picked, not skipped this shop, and let through by the filters. */
+export const shownRows = (state: Pick<PhoneState, "items" | "shop" | "filter" | "shopAt">) =>
+  storeRows(state).filter((r) => !r.skipped && matchesFilter(r, state.filter))
+
+/** Everything still to get once this list is done: skipped this shop, or not on this list. */
+export const leftAfter = (state: Pick<PhoneState, "items" | "shop" | "shopAt">) => {
   const elsewhere = new Set(elsewhereRows(state).map((r) => r.id))
   return rowsOf(state).filter((r) => r.skipped || elsewhere.has(r.id))
 }
@@ -241,8 +243,8 @@ export type GroupView = Group & { rows: Row[]; left: number; total: number }
  * The list's headings that have something on it, in order, with their rows. By aisle, a tag's rows keep A to Z;
  * by tag, each tag's rows follow the walk round the store, so you can still shop one counter in aisle order.
  */
-export function shopGroups(state: Pick<PhoneState, "items" | "shop" | "stores" | "categories" | "storeId" | "filter" | "groupBy">): GroupView[] {
-  const store = state.stores.find((s) => s.id === state.storeId) ?? state.stores[0]
+export function shopGroups(state: Pick<PhoneState, "items" | "shop" | "stores" | "categories" | "shopAt" | "filter" | "groupBy">): GroupView[] {
+  const store = oneStore(state)
   const by: GroupBy = state.groupBy ?? "aisle"
   const groups = new Map<string, Group & { rows: Row[] }>()
   for (const r of shownRows(state)) {
@@ -262,11 +264,11 @@ export function shopGroups(state: Pick<PhoneState, "items" | "shop" | "stores" |
 }
 
 /**
- * Whether ticking this item should ask for its aisle (Batch 4): the store has aisle numbers, the item has no
- * aisle there yet, and the setting is on.
+ * Whether ticking this item should ask for its aisle (Batch 4): you're in one store, it has aisle numbers, the item
+ * has no aisle there yet, and the setting is on. With All stores or several there's no telling which store it was.
  */
-export function asksForAisle(state: Pick<PhoneState, "stores" | "storeId" | "noAislePrompt">, item: Item) {
-  const store = state.stores.find((s) => s.id === state.storeId)
+export function asksForAisle(state: Pick<PhoneState, "stores" | "shopAt" | "noAislePrompt">, item: Item) {
+  const store = oneStore(state)
   return !!store && !store.noAisleNumbers && !state.noAislePrompt && itemAisle(item, store) === null
 }
 
@@ -293,26 +295,26 @@ export const tickedText = (r: Row, got: number) => {
 
 // ---------- shop done ----------
 
-/** One store on the Shop done screen's "Where next?": the things still to get that it sells. */
-export type NextStore = { store: Store; rows: Row[]; names: string }
+/** One choice on the Shop done screen's "Where next?": the things still to get there. `id` is a store's, or NO_STORE. */
+export type NextStore = { id: string; name: string; rows: Row[]; names: string }
 
 /**
- * Where next (Shop done screen, 26 Nov 2026): the other stores, by how many of the things still to get (skipped this
- * shop, or only for other stores) each one sells, most first. An item with no store chosen is for every store.
- * Stores that sell none of them are left out.
+ * Where next (Shop done screen, 26 Nov 2026): the stores not picked already, by how many of the things still to get
+ * (skipped this shop, or not on this list) are set to each, most first. Things with no store come last, as No store:
+ * that's where the list shows them (31 Dec 2026). Stores with none of them are left out.
  */
-export function whereNext(state: Pick<PhoneState, "items" | "shop" | "stores" | "storeId">): NextStore[] {
+export function whereNext(state: Pick<PhoneState, "items" | "shop" | "stores" | "shopAt">): NextStore[] {
   const left = leftAfter(state)
-  return state.stores
-    .filter((s) => s.id !== state.storeId)
-    .map((store) => {
-      const rows = left.filter((r) => forStore(r.item, store.id)).sort((a, b) => a.item.name.localeCompare(b.item.name))
+  return [...state.stores, { id: NO_STORE, name: "No store" }]
+    .filter((s) => !state.shopAt.includes(s.id))
+    .map(({ id, name }) => {
+      const rows = left.filter((r) => showsAt(r.item, [id])).sort((a, b) => a.item.name.localeCompare(b.item.name))
       const names = rows.map((r, k) => {
-        const name = k === 0 ? r.item.name : r.item.name.toLowerCase()
-        return r.left > 1 ? `${name} × ${r.left}` : name
+        const n = k === 0 ? r.item.name : r.item.name.toLowerCase()
+        return r.left > 1 ? `${n} × ${r.left}` : n
       }).join(", ")
-      return { store, rows, names }
+      return { id, name, rows, names }
     })
     .filter((n) => n.rows.length > 0)
-    .sort((a, b) => b.rows.length - a.rows.length || a.store.name.localeCompare(b.store.name))
+    .sort((a, b) => Number(a.id === NO_STORE) - Number(b.id === NO_STORE) || b.rows.length - a.rows.length || a.name.localeCompare(b.name))
 }

@@ -1,7 +1,7 @@
 // List filters (sheet). Show: why it's on the list (Staples, For recipes, Added). Stock: Low or Out. Show ordered
-// items: a switch, on by default (26 Nov 2026; Ordered used to be a Stock choice). Store: only items set to the
-// store you're in (Batch 3; items for any store are hidden too since 26 Nov 2026). Each choice applies at once; the
-// counts are of everything on this store's list. The filters stay on through a shop and clear when a new list starts.
+// items: a switch, on by default (26 Nov 2026; Ordered used to be a Stock choice). Which stores' items
+// show is Shop at, from the store name on the list (31 Dec 2026). Each choice applies at once; the counts are of
+// everything on the list for the stores picked. The filters stay on through a shop and clear when a new list starts.
 import { router } from "expo-router"
 import * as React from "react"
 import { ScrollView, View } from "react-native"
@@ -29,13 +29,12 @@ export default function Filters() {
   const c = useColours()
   const insets = useSafeAreaInsets()
   const f = state.filter ?? NO_FILTER
-  // Only what's for the store you're in: items set only to other stores aren't on this list (31 Dec 2026).
+  // Only what's for the stores picked in Shop at.
   const rows = storeRows(state)
-  const store = state.stores.find((x) => x.id === state.storeId)
-  const shown = rows.filter((r) => matchesFilter(r, f, state.storeId)).length
+  const shown = rows.filter((r) => matchesFilter(r, f)).length
   // Changing a filter goes back to the first aisle, since the aisles shown change with it.
   const set = (next: ListFilter) => local((s) => ({ ...s, filter: filtersOn(next) ? next : undefined, aisle: s.aisle === "all" ? "all" : 0 }))
-  const n = (p: Partial<ListFilter>) => rows.filter((r) => matchesFilter(r, { ...NO_FILTER, ...p }, state.storeId)).length
+  const n = (p: Partial<ListFilter>) => rows.filter((r) => matchesFilter(r, { ...NO_FILTER, ...p })).length
   const ordered = rows.filter((r) => r.ordered).length
 
   return (
@@ -68,15 +67,6 @@ export default function Filters() {
           value={!f.hideOrdered}
           onChange={(on) => set({ ...f, hideOrdered: on ? undefined : true })}
         />
-        {state.stores.length > 1 && (
-          <View style={{ gap: 10 }}>
-            <Label>Store</Label>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              <Chip label={`Only items for ${store?.name ?? "this store"} · ${n({ thisStore: true })}`} on={!!f.thisStore} onPress={() => set({ ...f, thisStore: !f.thisStore || undefined })} />
-            </View>
-            <Caption>Hides items for any store, leaving the ones you've set to {store?.name ?? "this store"}.</Caption>
-          </View>
-        )}
         <Caption>{filtersOn(f) ? `Showing ${shown} of ${rows.length} on the list.` : `Showing everything on the list (${rows.length}).`}</Caption>
       </ScrollView>
       {/* The foot: clear everything, or close. Clear is off when no filter is on. */}
