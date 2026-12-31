@@ -11,6 +11,7 @@ import { useStore } from "../../../data/store"
 import { addAllMissing, addIngredient, setIngredientQty, toggleWant } from "../../../logic/actions"
 import { phrase, plural } from "../../../logic/phrases"
 import { BackLink, Button, Caption, Display, IconButton, Label, Stepper } from "../../../ui/kit"
+import { RecipeNotes } from "../../../ui/recipe-notes"
 import { TimerStrip } from "../../../ui/timers"
 import { font, space, useColours } from "../../../ui/theme"
 
@@ -166,6 +167,7 @@ export default function RecipePage() {
             </View>
           )) : <Caption>No method saved for this recipe.</Caption>}
         </View>
+        <RecipeNotes notes={recipe.notes} />
       </ScrollView>
       <View style={{ paddingHorizontal: space.screen, paddingTop: 10, paddingBottom: insets.bottom + 12, borderTopWidth: 1, borderTopColor: c.line }}>
         <Button kind="primary" height={60} label="Start cooking" onPress={() => router.push({ pathname: "/cooking/[id]", params: { id: recipe.id, serves: String(serves) } })} />

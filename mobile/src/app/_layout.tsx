@@ -1,6 +1,6 @@
 // The root: fonts, the app's state, the splash, and the screens. Signed out, only Sign in shows.
 // Sheets and full-screen views (item sheet, aisle menu, cooking, settings) sit above the tabs.
-import { Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold, useFonts } from "@expo-google-fonts/figtree"
+import { Figtree_400Regular, Figtree_400Regular_Italic, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold, Figtree_700Bold_Italic, useFonts } from "@expo-google-fonts/figtree"
 import { Stack } from "expo-router"
 import * as SplashScreen from "expo-splash-screen"
 import { StatusBar } from "expo-status-bar"
@@ -34,7 +34,7 @@ export default function Root() {
 function App() {
   const { ready, state } = useStore()
   const c = useColours()
-  const [fonts] = useFonts({ Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold })
+  const [fonts] = useFonts({ Figtree_400Regular, Figtree_400Regular_Italic, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold, Figtree_700Bold_Italic })
   const loaded = ready && fonts
 
   // The splash shows only as long as loading takes (handoff open question 12).
