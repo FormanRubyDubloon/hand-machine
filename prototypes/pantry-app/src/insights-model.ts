@@ -164,3 +164,80 @@ export function insights(rows: FactRow[], items: Items, period: Period, now = ne
     pace: pace.slice(0, 4),
   }
 }
+
+// ---------- History's Spending tab (31 Dec 2026) ----------
+
+/** One thing bought on one day. `qty` below 0 is a tick taken back after the day it was bought. */
+export type SpendLine = {
+  itemId: string
+  /** When it was last bought that day. */
+  at: string
+  qty: number
+  pence: number
+  /** The price of one, when every one that day cost the same. */
+  each?: number
+  estimate: boolean
+  /** How many had no price, so aren't in `pence`. */
+  unpriced: number
+}
+export type SpendGroup = { storeId: string | null; pence: number; estimated: number; unpriced: number; lines: SpendLine[] }
+export type Spending = { pence: number; estimated: number; unpriced: number; stores: SpendGroup[] }
+
+/** Midnight on the 1st of the month of the first thing bought, or null when nothing has been. */
+export function firstSpendMonth(rows: FactRow[]): Date | null {
+  const first = factsIn(rows).filter((f) => f.kind === "bought").reduce<number | null>((a, f) => (a === null ? Date.parse(f.at) : Math.min(a, Date.parse(f.at))), null)
+  return first === null ? null : periodStart("month", new Date(first))
+}
+
+/**
+ * What was bought in a month, by store, dearest store first and newest line first; things with no known store come
+ * last (`storeId` null). The store is the one recorded at the time, or the item's only store. The total is the same
+ * as Insights' spend for that month. A tick taken back comes off the line it was on, or stays as a line of its own.
+ */
+export function spending(rows: FactRow[], items: Items, month: Date): Spending {
+  const from = new Date(month.getFullYear(), month.getMonth(), 1)
+  const to = new Date(month.getFullYear(), month.getMonth() + 1, 1)
+  const bought = factsIn(rows)
+    .filter((f): f is Bought => f.kind === "bought" && between(f.at, from, to))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  type Line = SpendLine & { storeId: string | null; day: string; shops: Set<string>; rates: number[] }
+  const lines: Line[] = []
+  for (const f of bought) {
+    const where = items[f.itemId]?.where ?? []
+    const storeId = f.storeId ?? (where.length === 1 ? where[0] : null)
+    const day = new Date(f.at).toDateString()
+    const mine = lines.filter((l) => l.itemId === f.itemId)
+    let line = mine.find((l) => l.day === day && l.storeId === storeId)
+    // Taken back: off the newest line it could have come from, even if the store picked has changed since.
+    if (f.qty < 0) line = mine.filter((l) => l.qty > 0 && (l.day === day || (!!f.shopId && l.shops.has(f.shopId)))).at(-1) ?? line
+    if (!line) {
+      line = { itemId: f.itemId, storeId, day, at: f.at, qty: 0, pence: 0, estimate: false, unpriced: 0, shops: new Set(), rates: [] }
+      lines.push(line)
+    }
+    if (f.qty > 0) line.at = f.at
+    line.qty += f.qty
+    if (f.shopId) line.shops.add(f.shopId)
+    if (f.pence === undefined) line.unpriced += f.qty
+    else {
+      line.pence += f.pence
+      line.rates.push(f.pence / f.qty)
+      if (f.estimate) line.estimate = true
+    }
+  }
+  const groups = new Map<string | null, SpendLine[]>()
+  // Bought and taken back leaves nothing to show. A price changed in between leaves pence, so that stays.
+  for (const { storeId, day: _day, shops: _shops, rates, ...l } of lines.filter((x) => x.qty !== 0 || x.pence !== 0)) {
+    const same = !l.unpriced && rates.length > 0 && rates.every((r) => Math.abs(r - rates[0]) < 1)
+    groups.set(storeId, [...(groups.get(storeId) ?? []), { ...l, unpriced: Math.max(0, l.unpriced), ...(same ? { each: Math.round(rates[0]) } : {}) }])
+  }
+  const stores = [...groups]
+    .map(([storeId, ls]): SpendGroup => ({
+      storeId,
+      pence: sum(ls.map((l) => l.pence)),
+      estimated: ls.filter((l) => l.estimate).length,
+      unpriced: ls.filter((l) => l.unpriced > 0).length,
+      lines: ls.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
+    }))
+    .sort((a, b) => Number(a.storeId === null) - Number(b.storeId === null) || b.pence - a.pence)
+  return { pence: sum(stores.map((s) => s.pence)), estimated: sum(stores.map((s) => s.estimated)), unpriced: sum(stores.map((s) => s.unpriced)), stores }
+}

@@ -1,7 +1,7 @@
 // Insights (27 Nov 2026): the facts a change leaves on its History entry, and the sums Home's Insights view shows.
 import { describe, expect, it } from "vitest"
 import { factsOf, normalise, type Item } from "../../pantry-app/src/model"
-import { insights, paceText, periodStart, type FactRow } from "../../pantry-app/src/insights-model"
+import { firstSpendMonth, insights, paceText, periodStart, spending, type FactRow } from "../../pantry-app/src/insights-model"
 
 const item = (over: Partial<Item> = {}): Item =>
   normalise({ id: "eggs", name: "Eggs", type: "counted", target: 6, inStock: 6, categoryId: "dairy", where: [], price: 30, ...over })
@@ -98,5 +98,54 @@ describe("insights", () => {
 
   it("has nothing before the first fact", () => {
     expect(insights([], items, "week", now)).toMatchObject({ since: null, weekAverage: 0, spent: { pence: 0 } })
+  })
+})
+
+describe("spending, for History's Spending tab", () => {
+  const items = {
+    eggs: item({ where: ["sains", "tesco"] }),
+    milk: item({ id: "milk", name: "Milk", where: ["lidl"] }),
+    kelp: item({ id: "kelp", name: "Kelp", where: [] }),
+  }
+  const on = (d: number, h = 10, m = 11) => new Date(2026, m, d, h).toISOString()
+  const buy = (id: string, at: string, itemId: string, qty: number, pence?: number, more = {}): FactRow => ({ id, at, facts: [{ kind: "bought", itemId, qty, pence, ...more }] })
+  const dec = new Date(2026, 11, 1)
+
+  it("groups by store, dearest first, with things of no known store last", () => {
+    const rows = [
+      buy("1", on(3), "eggs", 2, 300, { storeId: "sains", shopId: "a" }),
+      buy("2", on(10), "eggs", 1, 150, { storeId: "sains", shopId: "b" }),
+      buy("3", on(4), "milk", 1, 120, { estimate: true }), // no store recorded, but it has just one
+      buy("4", on(5), "eggs", 10, 1500), // two stores, so it isn't known
+      buy("5", on(5), "kelp", 1),
+      buy("6", on(30, 10, 10), "eggs", 1, 150, { storeId: "sains" }), // November
+    ]
+    const s = spending(rows, items, dec)
+    expect(s).toMatchObject({ pence: 2070, estimated: 1, unpriced: 1 })
+    expect(s.stores.map((g) => [g.storeId, g.pence])).toEqual([["sains", 450], ["lidl", 120], [null, 1500]])
+    expect(s.stores[0].lines).toMatchObject([{ qty: 1, pence: 150, each: 150 }, { qty: 2, pence: 300, each: 150 }])
+    expect(s.pence).toBe(insights(rows, items, "month", new Date(2026, 11, 31)).spent.pence)
+    expect(firstSpendMonth(rows)).toEqual(new Date(2026, 10, 1))
+  })
+
+  it("adds up taps on the same day, and takes back a tick from where it was bought", () => {
+    const rows = [
+      buy("1", on(3, 10), "eggs", 1, 150, { storeId: "sains", shopId: "a" }),
+      buy("2", on(3, 11), "eggs", 2, 300, { storeId: "sains", shopId: "a" }),
+      buy("3", on(4, 9), "eggs", -1, -150, { shopId: "a" }), // next day, with no store picked by then
+      buy("4", on(3, 10), "milk", 1, 120, { shopId: "a" }),
+      buy("5", on(3, 11), "milk", -1, -120, { shopId: "a" }),
+    ]
+    const s = spending(rows, items, dec)
+    expect(s.stores).toHaveLength(1)
+    expect(s.stores[0]).toMatchObject({ storeId: "sains", pence: 300, lines: [{ qty: 2, pence: 300, each: 150, at: on(3, 11) }] })
+  })
+
+  it("doesn't give a price each when they differed, and counts only the ones with no price", () => {
+    const rows = [buy("1", on(3, 10), "milk", 1, 120), buy("2", on(3, 11), "milk", 1, 140), buy("3", on(5), "kelp", 1), buy("4", on(5, 12), "kelp", 1, 200)]
+    const [lidl, unknown] = spending(rows, items, dec).stores
+    expect(lidl.lines[0]).toMatchObject({ qty: 2, pence: 260 })
+    expect(lidl.lines[0].each).toBeUndefined()
+    expect(unknown.lines[0]).toMatchObject({ qty: 2, pence: 200, unpriced: 1 })
   })
 })
