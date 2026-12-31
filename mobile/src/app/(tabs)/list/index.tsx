@@ -2,7 +2,8 @@
 // time (Batch 4, 24 Nov 2026). With All stores or No store picked it's one A to Z list (31 Dec 2026). Tap the count to get one; hold it to get them all; tap the name for the item sheet.
 // Swipe sideways, or tap the heading for the Aisles and Tags menu, to move on. "Add item" sits under each heading's
 // rows; the button by the heading opens the list filters. Ticking adds to stock straight away and syncs by itself.
-// Ticking something with no aisle in this store asks which aisle it was in (the aisle sheet, /aisle).
+// Ticking something with no aisle in this store, or no price, asks for what's missing (the aisle sheet, /aisle). Got all
+// asks for the missing prices together (/prices).
 import * as Haptics from "expo-haptics"
 import { router, useFocusEffect } from "expo-router"
 import { Check, ChevronDown, ChevronRight, Plus, SkipForward, SlidersHorizontal } from "lucide-react-native"
@@ -18,12 +19,13 @@ import { asksForAisle, elsewhereText, filtersOn, leftAfter, leftOf, refreshShop,
 import { Body, Button, Caption, Display, IconButton, Press } from "../../../ui/kit"
 import { ShopDone } from "../../../ui/shop-done"
 import { TagMark } from "../../../ui/tags"
+import { asksForPrice } from "../../../logic/prices"
 import { plural } from "../../../logic/phrases"
 import { NO_STORE, shopAtText } from "../../../logic/shop-at"
 import { font, radius, space, useColours, useReduceMotion } from "../../../ui/theme"
 import { WhereCard } from "../../../ui/where-card"
 
-/** Bought more than one: how long after the last tap the aisle question waits. */
+/** Bought more than one: how long after the last tap the aisle or price question waits. */
 const ASK_AFTER_MS = 1500
 
 export default function ListScreen() {
@@ -96,7 +98,7 @@ export default function ListScreen() {
       change((s) => restoreTicks(s, r.id, before), { title, key: `shop:${r.id}` })
     })
   }
-  // Asking for the aisle (Batch 4). Bought more than one: it waits until you've stopped tapping. Skipped, it
+  // Asking for the aisle (Batch 4) and a missing price (31 Dec 2026), in one sheet. Bought more than one: it waits until you've stopped tapping. Skipped, it
   // doesn't ask again for that item until the next time the list opens.
   const asked = React.useRef(new Set<string>())
   const waiting = React.useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -105,9 +107,9 @@ export default function ListScreen() {
     waiting.current = null
   }, [])
   useFocusEffect(React.useCallback(() => cancelAsk, [cancelAsk]))
-  const askAisle = (r: Row, wait: boolean) => {
+  const askMissing = (r: Row, wait: boolean) => {
     cancelAsk()
-    if (asked.current.has(r.id) || !asksForAisle(state, r.item)) return
+    if (asked.current.has(r.id) || !(asksForAisle(state, r.item) || asksForPrice(state, r.item))) return
     waiting.current = setTimeout(() => {
       waiting.current = null
       asked.current.add(r.id)
@@ -127,19 +129,20 @@ export default function ListScreen() {
     void Haptics.selectionAsync().catch(() => {})
     change((s) => tickOne(s, r.id), { title: `Got ${r.item.name.toLowerCase()} on the phone`, key: `shop:${r.id}` })
     ticked(r, r.got + 1)
-    askAisle(r, r.need > 1 && r.got + 1 < r.need)
+    askMissing(r, r.need > 1 && r.got + 1 < r.need)
   }
   const tickRest = (r: Row) => {
     if (r.done) return
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})
     change((s) => tickAll(s, r.id), { title: `Got ${r.item.name.toLowerCase()} on the phone`, key: `shop:${r.id}` })
     ticked(r, r.need)
-    askAisle(r, false)
+    askMissing(r, false)
   }
 
   // Got all (26 Nov 2026): ticks off everything still to get on screen (this heading, or All items), as holding
   // each one would. Ordered items are left alone. One toast and one History entry; Undo puts each row back. It
-  // doesn't ask for aisles.
+  // doesn't ask for aisles, but asks for all the missing prices in one sheet (31 Dec 2026). One thing on its own asks
+  // as ticking it does.
   const onScreen = all ? rows : (aisle?.rows ?? [])
   const toGet = onScreen.filter((r) => !r.done && !r.ordered && !r.skipped)
   const gotAll = () => {
@@ -162,6 +165,14 @@ export default function ListScreen() {
       lastTick.current = null
       change(restore, { title: `Took ${name.toLowerCase()} off what you got`, counts: { as: "shop" } })
     })
+    if (toGet.length === 1) return askMissing(toGet[0], false)
+    const noPrice = toGet.filter((r) => asksForPrice(state, r.item)).map((r) => r.id)
+    if (!noPrice.length) return
+    waiting.current = setTimeout(() => {
+      waiting.current = null
+      for (const id of noPrice) asked.current.add(id)
+      router.push({ pathname: "/prices", params: { ids: noPrice.join(","), before: JSON.stringify(before), name } })
+    }, 350)
   }
 
   // Skip all (26 Nov 2026): skips everything still to get on screen this shop, as Skip this shop does for one.

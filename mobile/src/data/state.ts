@@ -7,6 +7,7 @@ import type { Category, HistoryEntry, Item, Items, ListEntry, Recipe, Store } fr
 import type { GroupBy, ListFilter } from "../logic/list"
 import type { PantryView } from "../logic/pantry"
 import type { Place, Spot } from "../logic/places"
+import type { EntryFacts } from "../logic/prices"
 import type { Timer } from "../logic/timers"
 import type { ColourTheme } from "../../../prototypes/shared/src/colour-theme"
 import type { RecipeFilter } from "../logic/recipes"
@@ -63,6 +64,10 @@ export type PhoneState = {
   synced: Synced | null
   /** History entries for changes made here, waiting to go to Collca's History. */
   outbox: HistoryEntry[]
+  /** This shop's tick-offs of things that had no price, so one given afterwards counts (src/logic/prices.ts). */
+  unpriced?: EntryFacts[]
+  /** Ticks already sent whose price came later: their facts, waiting to go up. */
+  factFixes?: EntryFacts[]
   conflicts: Conflict[]
   /**
    * Shop at (31 Dec 2026): whose items the list shows: a store's id, "" for All stores, or NO_STORE for items with no
@@ -88,6 +93,8 @@ export type PhoneState = {
   aisleNo?: Record<string, string>
   /** "Ask for the aisle after ticking off" turned off (Batch 4). Kept on this phone, not synced. */
   noAislePrompt?: boolean
+  /** "Ask for a missing price after ticking off" turned off (31 Dec 2026). Kept on this phone, not synced. */
+  noPricePrompt?: boolean
   /** What you've searched for, newest first (Batch 5). Kept on this phone, not synced. */
   recentSearches?: string[]
   /** Recipe timers running or finished and not yet dismissed (Batch 6). Kept on this phone, not synced. */

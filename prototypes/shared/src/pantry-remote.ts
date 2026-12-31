@@ -274,6 +274,12 @@ export async function writeHistory(rows: HistoryRow[]) {
   if (error) throw new Error(error.message)
 }
 
+/** Replaces one entry's facts and nothing else (the phone, when a price is given after the tick has synced). */
+export async function writeFacts(id: string, facts: unknown) {
+  const { error } = await supabase.from("history").update({ facts }).eq("id", id)
+  if (error) throw new Error(error.message)
+}
+
 /** Whether the signed-in account has anything in its pantry yet: any category or item. Used to skip Setup. */
 export async function hasRemotePantry(): Promise<boolean> {
   const [items, categories] = await Promise.all([

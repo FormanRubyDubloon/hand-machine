@@ -11,6 +11,7 @@ import { useStore } from "../../data/store"
 import { useWhere } from "../../data/where"
 import { removeFromList, removeQuestion, restoreTicks, setToGet, skip, tickAll, untick } from "../../logic/actions"
 import { asksForAisle, gotPopupText, rowsOf } from "../../logic/list"
+import { asksForPrice } from "../../logic/prices"
 import { oneStore } from "../../logic/shop-at"
 import { Button, Press } from "../../ui/kit"
 import { font, radius, useColours } from "../../ui/theme"
@@ -66,9 +67,9 @@ export default function ListItemSheet() {
     const before = row.got
     place.ticked()
     change((s) => tickAll(s, id), { title: `Got ${item.name.toLowerCase()} on the phone`, key: `shop:${id}` })
-    // No aisle here yet: ask, as ticking it on the list does (Isaac's change, 24 Nov 2026). The aisle sheet takes this
+    // No aisle here yet, or no price: ask, as ticking it on the list does (Isaac's change, 24 Nov 2026). The aisle sheet takes this
     // one's place and has its own Undo for the tick-off, so there's no toast.
-    if (asksForAisle(state, item)) {
+    if (asksForAisle(state, item) || asksForPrice(state, item)) {
       router.replace({ pathname: "/aisle", params: { id, from: "tick", got: String(before) } })
       return
     }

@@ -84,6 +84,7 @@ Each recipe records:
 - Items with no price aren't in the total. The list says how many there are, so I know the figure is short.
 - A price can be marked as an estimate. Claude marks the prices it guesses; a price I set myself, in either app, clears the mark.
 - When any item on the list has no price or an estimated price, the total shows as approximate.
+- When I tick off an item that has no price, the mobile app asks what it cost (decided 31 Dec 2026). If it has no aisle in that store either, one sheet asks for both. An estimate counts as a price. I can skip it, and it asks again next time; a setting turns it off. Got all asks for all the missing prices in one list. The price is kept on the item and counts in what I spent on that shop.
 
 **Syncing**
 - There's no manual sync anywhere (decided 20 Nov 2026). Changes go through by themselves.

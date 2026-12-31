@@ -8,7 +8,10 @@ import * as React from "react"
 import { ScrollView, Text, View } from "react-native"
 import { containsText, locationLabel, matchesName, namesOf, needOf } from "../../../prototypes/pantry-app/src/model"
 import { useStore } from "../data/store"
+import type { Item } from "../data/state"
 import { addNew, addToList, gotNow } from "../logic/actions"
+import { asksForAisle } from "../logic/list"
+import { asksForPrice } from "../logic/prices"
 import { showsAt } from "../logic/shop-at"
 import { count, orList, phrase } from "../logic/phrases"
 import { Body, Button, Caption, Chip, Field, Label, Press, Stepper, type FieldRef } from "../ui/kit"
@@ -44,6 +47,10 @@ export default function Add() {
     if (picked) reset()
   }
 
+  // Ticked off with no price, or no aisle in the store you're in: ask, as a tick on the list does (31 Dec 2026).
+  const asks = (i: Item) => asksForAisle(state, i) || asksForPrice(state, i)
+  const ask = (id: string, before: number) => ({ pathname: "/aisle" as const, params: { id, from: "tick", got: String(before) } })
+
   const addPicked = (id: string) => {
     const i = state.items[id]
     if (!i) return
@@ -51,6 +58,7 @@ export default function Add() {
     change((s) => (got ? gotNow(addToList(s, id, qty), id, qty) : addToList(s, id, qty)), got
       ? { title: `Got ${qty} ${name} on the phone`, detail: "Added to the list and ticked off", counts: { as: "shop" } }
       : { title: `Added ${qty} ${name} to the shopping list`, detail: "Added on the phone" })
+    if (got && asks(i)) return router.replace(ask(id, state.shop?.rows[id]?.got ?? 0))
     router.back()
     // On the list, but not for the store picked, so say where it went (31 Dec 2026).
     const at = showsAt(i, state.shopAt) ? "" : ` It shows under ${orList(["All stores", ...(i.where.length ? state.stores.filter((s) => i.where.includes(s.id)).map((s) => s.name) : ["No store"])])}.`
@@ -59,12 +67,20 @@ export default function Add() {
 
   const addNewOne = (more: boolean) => {
     const name = query
+    let added: Item | undefined
     change((s) => {
       const made = addNew(s, name, category ?? "", qty, inAisle)
+      added = made.state.items[made.id]
       return got ? gotNow(made.state, made.id, qty) : made.state
     }, got ? { title: `Got ${qty} ${name} on the phone`, detail: "New · added to the pantry", counts: { as: "shop" } } : { title: `Added ${name} to the shopping list`, detail: "New · not in the pantry yet" })
     setQ("")
     reset()
+    if (got && added && asks(added)) {
+      // Adding another: the question opens over this sheet, so you come back here.
+      if (more) router.push(ask(added.id, 0))
+      else router.replace(ask(added.id, 0))
+      return
+    }
     if (more) {
       say(`Added ${name}. Type the next one.`)
       input.current?.focus()

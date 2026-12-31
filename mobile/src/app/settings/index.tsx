@@ -123,6 +123,12 @@ export default function Settings() {
             value={!state.noAislePrompt}
             onChange={(on) => local((s) => ({ ...s, noAislePrompt: on ? undefined : true }))}
           />
+          <Toggle
+            label="Ask for a missing price after ticking off"
+            caption={state.noPricePrompt ? "Off. Set prices in Collca on the web, or ask Claude." : "When something has no price, so your spending counts it."}
+            value={!state.noPricePrompt}
+            onChange={(on) => local((s) => ({ ...s, noPricePrompt: on ? undefined : true }))}
+          />
           <SuggestStoreToggle />
         </View>
 
