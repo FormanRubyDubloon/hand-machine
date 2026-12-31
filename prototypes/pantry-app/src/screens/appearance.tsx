@@ -26,9 +26,11 @@ function ThemePreview({ theme }: { theme: ColourTheme }) {
     <div data-colour-theme={theme} aria-hidden="true" className="pointer-events-none flex flex-col bg-background text-foreground select-none">
       <div className="flex h-8 items-stretch gap-3 border-b border-border px-3">
         <Logo className="gap-1 text-[9px]" flowerClassName="size-3.5" />
-        <span className="flex items-center border-b-2 border-(--nav-active) pt-0.5 text-[8px] font-semibold tracking-widest uppercase">Pantry</span>
-        <span className="flex items-center border-b-2 border-transparent pt-0.5 text-[8px] font-semibold tracking-widest text-muted-foreground uppercase">List</span>
-        <span className="flex items-center border-b-2 border-transparent pt-0.5 text-[8px] font-semibold tracking-widest text-muted-foreground uppercase">Recipes</span>
+        <span className="flex items-center text-[8px] font-semibold tracking-widest uppercase">
+          <span className="relative after:absolute after:inset-x-0 after:-bottom-0.5 after:border-b-2 after:border-(--nav-active)">Pantry</span>
+        </span>
+        <span className="flex items-center text-[8px] font-semibold tracking-widest text-muted-foreground uppercase">List</span>
+        <span className="flex items-center text-[8px] font-semibold tracking-widest text-muted-foreground uppercase">Recipes</span>
         <span className="ml-auto flex items-center">
           <span className="rounded-[3px] bg-primary px-2 py-1 text-[8px] font-semibold tracking-[0.08em] text-primary-foreground uppercase">+ Add item</span>
         </span>

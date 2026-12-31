@@ -75,11 +75,12 @@ function Header({ route, online }: { route: Route; online: boolean }) {
                 href={`#/${n.route.name === "home" ? "" : n.route.name === "recipes" ? "recipes/cook" : n.route.name}`}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "flex items-center border-b-2 pt-0.5 text-xs font-semibold tracking-widest uppercase transition-colors",
-                  current ? "border-(--nav-active) text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                  "flex items-center text-xs font-semibold tracking-widest uppercase transition-colors",
+                  current ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {n.label}
+                {/* The line sits just under the word, not on the header's edge (Isaac, 31 Dec 2026). The link still fills the header's height. */}
+                <span className={cn("relative", current && "after:absolute after:inset-x-0 after:-bottom-1 after:border-b-2 after:border-(--nav-active)")}>{n.label}</span>
               </a>
             )
           })}
