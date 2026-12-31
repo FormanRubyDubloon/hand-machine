@@ -215,10 +215,45 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
       </FilterSidebar>
 
       <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-7">
+        {/* The total and Add to list sit here; the panel on the right went (Isaac, 31 Dec 2026). */}
         <PageTitle
           title="Shopping list"
-          subtitle={allRows.length ? `${plural(shown.length, "item")} ${forText}, ${orderText}.${hiddenText} Change an amount here and it updates on your phone at its next sync.` : "Nothing to buy right now."}
-        />
+          subtitle={
+            <span className="flex max-w-[56ch] flex-col gap-1.5">
+              <span>{allRows.length ? `${plural(shown.length, "item")} ${forText}, ${orderText}.${hiddenText}` : "Nothing to buy right now."}</span>
+              <span className="flex gap-1.5">
+                <SmartphoneIcon className="mt-0.5 size-3.5 shrink-0" />
+                On your phone, last synced {isToday(phoneSyncedAt) ? "today" : shortDate(phoneSyncedAt)}, {timeText(phoneSyncedAt)}. Changes here reach it at its next sync.
+              </span>
+            </span>
+          }
+        >
+          {allRows.length > 0 && (
+            <div className="flex items-end gap-8">
+              <div className="flex max-w-64 flex-col gap-1">
+                <span className="flex items-center gap-1.5">
+                  {total.approximate && (
+                    <EstimateMark className="mr-0" tip={`Approximate: ${[total.estimated ? "includes estimated prices" : "", total.unpriced ? "items without a price aren't counted" : ""].filter(Boolean).join(", and ")}`} />
+                  )}
+                  <Eyebrow>{["Estimated total", ...filterNames].join(" · ")}</Eyebrow>
+                </span>
+                <span className="text-3xl leading-none font-semibold tabular-nums">{money(total.pence)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {[
+                    plural(shown.length, "item"),
+                    total.unpriced ? `${total.unpriced} without a price, not counted` : "",
+                    total.estimated ? plural(total.estimated, "estimated price") : "",
+                    !total.approximate ? "prices from your pantry" : "",
+                  ].filter(Boolean).join(" · ")}
+                </span>
+              </div>
+              <Button variant="outline" className="border-primary" onClick={() => navigate({ name: "list", add: true })}>
+                <PlusIcon />
+                Add to list
+              </Button>
+            </div>
+          )}
+        </PageTitle>
 
         {allRows.length === 0 ? (
           <NothingToBuy />
@@ -286,36 +321,6 @@ export function ListScreen({ route }: { route: Extract<Route, { name: "list" }> 
           </Table>
         )}
       </div>
-
-      <aside className="flex w-64 shrink-0 flex-col gap-7 overflow-y-auto border-l border-border bg-muted/50 px-5 py-7">
-        <div className="flex flex-col gap-1">
-          <span className="flex items-center gap-1.5">
-            {total.approximate && (
-              <EstimateMark className="mr-0" tip={`Approximate: ${[total.estimated ? "includes estimated prices" : "", total.unpriced ? "items without a price aren't counted" : ""].filter(Boolean).join(", and ")}`} />
-            )}
-            <Eyebrow>{["Estimated total", ...filterNames].join(" · ")}</Eyebrow>
-          </span>
-          <span className="text-[44px] leading-none font-semibold tabular-nums">{money(total.pence)}</span>
-          <span className="text-xs text-muted-foreground">
-            {[
-              plural(shown.length, "item"),
-              total.unpriced ? `${total.unpriced} without a price, not counted` : "",
-              total.estimated ? plural(total.estimated, "estimated price") : "",
-              !total.approximate ? "prices from your pantry" : "",
-            ].filter(Boolean).join(" · ")}
-          </span>
-        </div>
-        <div className="mt-auto flex flex-col gap-3">
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            <SmartphoneIcon className="size-3.5" />
-            On your phone. Last synced {isToday(phoneSyncedAt) ? "today" : shortDate(phoneSyncedAt)}, {timeText(phoneSyncedAt)}
-          </span>
-          <Button variant="outline" className="border-primary bg-background" onClick={() => navigate({ name: "list", add: true })}>
-            <PlusIcon />
-            Add to list
-          </Button>
-        </div>
-      </aside>
 
       <AddToList open={!!route.add} onClose={() => navigate({ name: "list" })} />
       <ItemPanel id={route.item} onClose={() => navigate({ name: "list" })} />
