@@ -16,7 +16,8 @@ export function Logo({ onPrimary = false, className, flowerClassName }: { onPrim
         />
         <circle className={onPrimary ? "fill-primary" : "fill-(--logo-centre)"} cx="512" cy="512" r="55.252" />
       </svg>
-      Collca
+      {/* Trimmed to the height of the capitals, so they centre on the flower whatever the font's own spacing. */}
+      <span className="[text-box:trim-both_cap_alphabetic]">Collca</span>
     </span>
   )
 }
