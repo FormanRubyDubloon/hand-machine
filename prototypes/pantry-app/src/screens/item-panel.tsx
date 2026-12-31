@@ -145,12 +145,13 @@ const aisleValue = (a: AisleValue | null) => (a === null ? "" : typeof a === "nu
 const fromAisleValue = (v: string): AisleValue | null => (v.startsWith("n:") ? Number(v.slice(2)) : v.startsWith("p:") ? v.slice(2) : null)
 
 /**
- * The item's aisle in each store that has aisle numbers (Batch 4b): numbers up to the store's number of aisles (or
+ * The item's aisle in each of its chosen stores that has aisle numbers (Batch 4b). Any store shows none (Isaac, 31 Dec
+ * 2026); aisles already known are kept, only not shown. The choices are numbers up to the store's number of aisles (or
  * further, if the item is already there), then its places. The phone learns these at tick-offs; this is for fixing.
  */
 function AislePickers({ item, onChange }: { item: Item; onChange: (storeId: string, a: AisleValue | null) => void }) {
   const { db, items } = usePantry()
-  const numbered = db.stores.filter((s) => !s.noAisleNumbers)
+  const numbered = db.stores.filter((s) => item.where.includes(s.id) && !s.noAisleNumbers)
   if (!numbered.length) return null
   const options = (s: Store) => {
     const current = itemAisle(item, s)
@@ -1154,7 +1155,7 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
               <div className="flex flex-col gap-2">
                 <span className={label}>Stores</span>
                 <StorePicker value={i.where} onChange={(where) => set({ where })} />
-                <span className={hint}>Any store puts it on every store's shopping list. Choose one or more to keep it to those.</span>
+                <span className={hint}>Any store puts it on every store's shopping list. Choose one or more to keep it to those, and to set its aisle there.</span>
               </div>
               <AislePickers item={i} onChange={(storeId, a) => save(withAisle(i, storeId, a))} />
               <label className="flex flex-col gap-1.5">
