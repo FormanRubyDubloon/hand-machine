@@ -583,6 +583,28 @@ export function Empty({ title, children, actions }: { title: string; children: R
   )
 }
 
+/**
+ * A filter as a quiet dropdown ("Any stock ⌄"), in the Sort dropdown's style, with a count beside each choice. The
+ * first choice is the one that filters nothing; any other shows in bold with a solid underline.
+ */
+export function FilterSelect<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: { value: T; label: string; count: number }[] }) {
+  const on = value !== options[0].value
+  return (
+    <Select value={value} onValueChange={(v) => onChange(v as T)}>
+      <SelectTrigger aria-label={label} className={cn("h-9 gap-2", on ? "border-b-primary font-semibold" : "text-muted-foreground hover:text-foreground")}>
+        <SelectValue>{options.find((o) => o.value === value)?.label}</SelectValue>
+      </SelectTrigger>
+      <SelectContent position="popper" align="end" className="min-w-52">
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value} className="[&>span:last-child]:w-full">
+            <span className="flex w-full justify-between gap-6">{o.label}<span className="text-muted-foreground tabular-nums">{o.count}</span></span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 /** "Sort  A–Z ⌄": one dropdown for the pantry and recipe tables. */
 export function SortSelect<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
   return (
