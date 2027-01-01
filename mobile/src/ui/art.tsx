@@ -166,16 +166,17 @@ export function ShopBagArt({ width = 118, colours: c }: { width?: number; colour
 // HOME-1 (26 Nov 2026, claude/collca-home-1-handoff.zip, art from claude/collca-illustrations.zip).
 
 /**
- * The Home tab's emblem: the arched window with the jar inside, cut down to a 24-point mark. One colour: ink when
- * Home is the current tab, primary when not.
+ * Collca's flower, the Home tab's icon (Isaac, 1 Jan 2027; it was the arched window with the jar). The same drawing
+ * as the app icon and the web's logo (prototypes/shared/src/logo.tsx), cropped to the petals.
  */
-export function HomeTabEmblem({ size = 26, colour }: { size?: number; colour: string }) {
+export function Flower({ size = 26, petals, centre }: { size?: number; petals: string; centre: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessible={false}>
-      {/* The window and its sill. */}
-      <Path d="M4 21 V11 a8 8 0 0 1 16 0 v10 M2 21 h20" stroke={colour} strokeWidth={1.6} strokeLinecap="round" />
-      {/* The jar: lid, then body. */}
-      <Path d="M9 9 h6 v2 H9 z M9.5 12 h5 a1.5 1.5 0 0 1 1.5 1.5 V20 H8 v-6.5 A1.5 1.5 0 0 1 9.5 12 z" fill={colour} />
+    <Svg width={size} height={size} viewBox="115 115 794 794" accessible={false}>
+      <Path
+        fill={petals}
+        d="M770.794 427.694 A99.08 86.491 0 1 1 770.794 596.306 L666.059 575.36 A23.392 23.392 0 0 0 643.9 613.74 L714.407 693.969 A99.08 86.491 60 1 1 568.385 778.275 L534.159 677.1 A23.392 23.392 0 0 0 489.841 677.1 L455.615 778.275 A99.08 86.491 120 1 1 309.593 693.969 L380.1 613.74 A23.392 23.392 0 0 0 357.941 575.36 L253.206 596.306 A99.08 86.491 0 1 1 253.206 427.694 L357.941 448.64 A23.392 23.392 0 0 0 380.1 410.26 L309.593 330.031 A99.08 86.491 60 1 1 455.615 245.725 L489.841 346.9 A23.392 23.392 0 0 0 534.159 346.9 L568.385 245.725 A99.08 86.491 120 1 1 714.407 330.031 L643.9 410.26 A23.392 23.392 0 0 0 666.059 448.64 Z"
+      />
+      <Circle cx={512} cy={512} r={55.252} fill={centre} />
     </Svg>
   )
 }

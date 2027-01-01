@@ -1,6 +1,7 @@
 // Home and the three sections, with the tab bar at the top (decided on the canvas, the "TOP" row), then search and
-// Settings on the right. Batch 5 (24 Nov 2026, Isaac's choice of the sketches): the Collca emblem is the Home tab,
-// and the section tabs are words only, so it all still fits on one row at 390 points.
+// Settings on the right. Batch 5 (24 Nov 2026, Isaac's choice of the sketches): Collca's mark is the Home tab (the
+// flower since 1 Jan 2027; it was the emblem), and the section tabs are words only, so it all still fits on one row at
+// 390 points.
 // Tapping the tab you're on takes that section back to its first screen.
 // Under the tabs, a one-line note shows only when something is waiting: no signal, or a sync that failed.
 import { router, usePathname } from "expo-router"
@@ -10,7 +11,7 @@ import * as React from "react"
 import { ActivityIndicator, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useStore } from "../../data/store"
-import { HomeTabEmblem } from "../../ui/art"
+import { Flower } from "../../ui/art"
 import { Press } from "../../ui/kit"
 import { font, useColours } from "../../ui/theme"
 import { plural } from "../../logic/phrases"
@@ -28,7 +29,7 @@ export default function TabsLayout() {
     <Tabs style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       <TabList style={{ flexDirection: "row", alignItems: "flex-end", gap: 16, paddingHorizontal: 20, paddingTop: 6, borderBottomWidth: 1, borderBottomColor: c.line }}>
         <TabTrigger name="home" href="/home" asChild>
-          <TabButton label="Home" root="/home" emblem />
+          <TabButton label="Home" root="/home" flower />
         </TabTrigger>
         {TABS.map((t) => (
           <TabTrigger key={t.name} name={t.name} href={t.href} asChild>
@@ -77,13 +78,13 @@ function SearchButton() {
   )
 }
 
-/** The Collca emblem: the arched window with the jar inside (HOME-1, 26 Nov 2026; it was a ringed C). It stands for Home. */
-function Emblem({ on }: { on: boolean }) {
+/** Collca's flower stands for Home. It keeps its own colours whether or not Home is the current tab; the underline says which is. */
+function HomeIcon() {
   const c = useColours()
-  return <HomeTabEmblem colour={on ? c.ink : c.primary} />
+  return <Flower petals={c.logoPetals} centre={c.logoCentre} />
 }
 
-function TabButton({ label, emblem, isFocused, root, onPress, ref, ...p }: Omit<TabTriggerSlotProps, "ref"> & { label: string; emblem?: boolean; root: string; ref?: React.Ref<React.ComponentRef<typeof View>> }) {
+function TabButton({ label, flower, isFocused, root, onPress, ref, ...p }: Omit<TabTriggerSlotProps, "ref"> & { label: string; flower?: boolean; root: string; ref?: React.Ref<React.ComponentRef<typeof View>> }) {
   const c = useColours()
   const path = usePathname()
   return (
@@ -101,7 +102,7 @@ function TabButton({ label, emblem, isFocused, root, onPress, ref, ...p }: Omit<
       }}
       style={{ height: 48, flexDirection: "row", alignItems: "center", gap: 5, borderBottomWidth: 3, borderBottomColor: isFocused ? c.navActive : "transparent" }}
     >
-      {emblem ? <Emblem on={!!isFocused} /> : <Text style={{ fontFamily: font.semibold, fontSize: 14, letterSpacing: 1.1, textTransform: "uppercase", color: isFocused ? c.ink : c.muted }}>{label}</Text>}
+      {flower ? <HomeIcon /> : <Text style={{ fontFamily: font.semibold, fontSize: 14, letterSpacing: 1.1, textTransform: "uppercase", color: isFocused ? c.ink : c.muted }}>{label}</Text>}
     </Press>
   )
 }
