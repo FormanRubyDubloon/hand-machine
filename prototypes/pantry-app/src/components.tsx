@@ -441,6 +441,10 @@ export function SidePanel({
           e.preventDefault()
           ;(e.currentTarget as HTMLElement | null)?.focus()
         }}
+        // A notice's Undo is outside the panel, but pressing it shouldn't close the panel.
+        onInteractOutside={(e) => {
+          if ((e.detail.originalEvent.target as Element | null)?.closest?.("[data-sonner-toaster]")) e.preventDefault()
+        }}
         tabIndex={-1}
       >
         <div className="flex shrink-0 flex-col gap-2 border-b border-border px-8 pt-7 pb-5 pr-16">

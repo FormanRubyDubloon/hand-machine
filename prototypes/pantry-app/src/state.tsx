@@ -263,6 +263,11 @@ function usePantryState() {
       return commit((s) => ({ ...s }), { title: `Changed a purchase: ${lower(name)}`, detail, itemIds: [fact.itemId], facts: [fact] })
     },
 
+    /** Takes a purchase out of Spending and Insights (1 Jan 2027). As above, only the record. */
+    removePurchase(fact: Corrected, name: string, detail: string) {
+      return commit((s) => ({ ...s }), { title: `Removed a purchase: ${lower(name)}`, detail, itemIds: [fact.itemId], facts: [fact] })
+    },
+
     // ----- stock -----
     setStock(id: string, n: number) {
       commit(

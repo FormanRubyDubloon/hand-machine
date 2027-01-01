@@ -1,7 +1,7 @@
 // Insights (27 Nov 2026): the facts a change leaves on its History entry, and the sums Home's Insights view shows.
 import { describe, expect, it } from "vitest"
 import { factsOf, normalise, type Item } from "../../pantry-app/src/model"
-import { finishedAverage, correction, editOf, firstSpendMonth, insights, paceText, periodStart, spending, unbought, type FactRow } from "../../pantry-app/src/insights-model"
+import { finishedAverage, correction, editOf, firstSpendMonth, insights, goneItems, lastNames, paceText, periodStart, removal, spending, unbought, type FactRow } from "../../pantry-app/src/insights-model"
 
 const item = (over: Partial<Item> = {}): Item =>
   normalise({ id: "eggs", name: "Eggs", type: "counted", target: 6, inStock: 6, categoryId: "dairy", where: [], price: 30, ...over })
@@ -182,15 +182,16 @@ describe("spending, for History's Spending tab", () => {
     expect(kelp).toMatchObject({ qty: 2, pence: 200, unpriced: 1 })
   })
 
+  const now = new Date(2026, 11, 31, 12)
+  const lineIn = (rows: FactRow[], id = "eggs") => spending(rows, items, dec).days.flatMap((d) => d.trips.flatMap((t) => t.lines.map((l) => ({ l, storeId: t.storeId })))).find((x) => x.l.itemId === id)!
+  const fix = (rows: FactRow[], id: string, change: object, itemId = "eggs", at = on(20)): FactRow => {
+    const { l, storeId } = lineIn(rows, itemId)
+    return { id, at, facts: [correction(l, { ...editOf(l, storeId), ...change }, rows, items, now)] }
+  }
+
   describe("putting a purchase right", () => {
-    const now = new Date(2026, 11, 31, 12)
     const tick = buy("1", on(3, 10), "eggs", 2, 300, { storeId: "sains", shopId: "a", estimate: true })
     const other = buy("2", on(5, 17), "kelp", 1, 200, { storeId: "tesco" })
-    const lineIn = (rows: FactRow[], id = "eggs") => spending(rows, items, dec).days.flatMap((d) => d.trips.flatMap((t) => t.lines.map((l) => ({ l, storeId: t.storeId })))).find((x) => x.l.itemId === id)!
-    const fix = (rows: FactRow[], id: string, change: object, itemId = "eggs", at = on(20)): FactRow => {
-      const { l, storeId } = lineIn(rows, itemId)
-      return { id, at, facts: [correction(l, { ...editOf(l, storeId), ...change }, rows, items, now)] }
-    }
 
     it("replaces the purchase everywhere, and undoing it brings the purchase back", () => {
       const c = fix([tick, other], "c", { qty: 3, each: 120 })
@@ -235,6 +236,44 @@ describe("spending, for History's Spending tab", () => {
       const milk = buy("m", on(3), "milk", 1)
       expect(spending([milk, fix([milk], "c", { each: 145 }, "milk")], items, dec)).toMatchObject({ pence: 145, unpriced: 0 })
       expect(lineIn([milk, fix([milk], "c", { storeId: null }, "milk")], "milk").storeId).toBeNull()
+    })
+  })
+
+  describe("removing a purchase", () => {
+    const remove = (rows: FactRow[], id: string, itemId: string, at = on(20)): FactRow => {
+      const { l, storeId } = lineIn(rows, itemId)
+      return { id, at, facts: [removal(l, storeId)] }
+    }
+    const milk = buy("1", on(3, 10), "milk", 1, 150, { storeId: "sains", shopId: "a" })
+    const figs = buy("2", on(3, 11), "figs", 6)
+
+    it("takes it out of Spending and Insights, and undoing that puts it back", () => {
+      const r = remove([milk, figs], "r", "milk")
+      expect(spending([milk, figs, r], items, dec)).toMatchObject({ pence: 0, unpriced: 1 })
+      expect(insights([milk, figs, r], items, "month", now)).toMatchObject({ spent: { pence: 0, unpriced: 1 }, shops: { count: 0 } })
+      expect(spending([milk, figs, { ...r, undone: true }], items, dec).pence).toBe(150)
+    })
+
+    it("works for a deleted item with no price or store, and leaves the rest of the trip alone", () => {
+      const rows = [milk, figs, remove([milk, figs], "r", "figs")]
+      expect(spending(rows, items, dec)).toMatchObject({ pence: 150, unpriced: 0 })
+      expect(spending(rows, items, dec).days[0].trips).toHaveLength(1)
+      expect(firstSpendMonth([figs, remove([figs], "r", "figs")])).toBeNull()
+    })
+
+    it("removes one that was edited first, and every tick of a line", () => {
+      const more = buy("3", on(3, 11), "milk", 2, 300, { storeId: "sains", shopId: "a" })
+      const c = fix([milk, more], "c", { each: 100 }, "milk")
+      expect(spending([milk, more, c, remove([milk, more, c], "r", "milk", on(21))], items, dec)).toMatchObject({ pence: 0, days: [] })
+    })
+  })
+
+  describe("a deleted item's name", () => {
+    const figs = (name: string) => ({ undo: { items: { figs: item({ id: "figs", name }) } } })
+    it("is the last one History has", () => {
+      expect(goneItems([buy("1", on(3), "figs", 6), buy("2", on(3), "milk", 1)], items)).toEqual(["figs"])
+      // Newest first. Adding it left null, as there was nothing before.
+      expect(lastNames(["figs", "other"], [{}, figs("Figs"), figs("Fig"), { undo: { items: { figs: null } } }])).toEqual({ figs: "Figs" })
     })
   })
 

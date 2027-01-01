@@ -233,7 +233,8 @@ export function App() {
     <PantryProvider>
       <Shell />
       {/* Bottom left, so a toast never covers the buttons of a right-hand panel. */}
-      <Toaster theme={dark ? "dark" : "light"} position="bottom-left" />
+      {/* An open side panel turns off clicks on the rest of the page, which would stop a notice's Undo working. */}
+      <Toaster theme={dark ? "dark" : "light"} position="bottom-left" className="toaster group pointer-events-auto" />
     </PantryProvider>
   )
 }

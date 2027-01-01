@@ -5,36 +5,46 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import { useFocusEffect } from "expo-router"
 import * as React from "react"
-import { fetchFacts } from "../../../prototypes/shared/src/pantry-remote"
-import type { FactRow } from "../../../prototypes/pantry-app/src/insights-model"
+import { fetchFacts, fetchUndoCopies } from "../../../prototypes/shared/src/pantry-remote"
+import { goneItems, lastNames, type FactRow } from "../../../prototypes/pantry-app/src/insights-model"
 import { withLocal } from "../logic/spending"
 import { demoFacts } from "./demo"
-import type { PhoneState } from "./state"
+import type { HistoryEntry, PhoneState } from "./state"
 import { useStore } from "./store"
 import { DEMO } from "./supabase"
 import { isNetworkError } from "./sync"
 
 const KEY = "collca:facts:v1"
-type Saved = { owner: string; rows: FactRow[] }
+/** `names`: what deleted items were called, by id. */
+type Saved = { owner: string; rows: FactRow[]; names?: Record<string, string> }
 
-type Ctx = { rows: FactRow[] | null; error: string | null; refresh: () => void }
+type Ctx = { rows: FactRow[] | null; names: Record<string, string>; error: string | null; refresh: () => void }
 const SpendingContext = React.createContext<Ctx | null>(null)
 
 export function SpendingProvider({ children }: { children: React.ReactNode }) {
   const { state, ready } = useStore()
   const owner = state.owner?.id
-  const { outbox, factFixes, syncedAt } = state
+  const { outbox, factFixes, syncedAt, items } = state
   // Null until there's something to go on: a saved read, or one from Supabase.
   const [read, setRead] = React.useState<FactRow[] | null>(null)
+  const [names, setNames] = React.useState<Record<string, string>>({})
   const [error, setError] = React.useState<string | null>(null)
   const local = React.useRef<Pick<PhoneState, "outbox" | "factFixes">>({ outbox, factFixes })
   // Only the newest read counts: an older one may have started before a tick went up.
   const turn = React.useRef(0)
   const readFor = React.useRef<string | null>(null)
 
-  const keep = React.useCallback((rows: FactRow[], id: string) => {
+  const pantry = React.useRef(items)
+  const known = React.useRef(names)
+  React.useLayoutEffect(() => {
+    pantry.current = items
+    known.current = names
+  }, [items, names])
+
+  const keep = React.useCallback((rows: FactRow[], id: string, found = known.current) => {
     setRead(rows)
-    if (!DEMO) AsyncStorage.setItem(KEY, JSON.stringify({ owner: id, rows } satisfies Saved)).catch(() => {})
+    setNames(found)
+    if (!DEMO) AsyncStorage.setItem(KEY, JSON.stringify({ owner: id, rows, names: found } satisfies Saved)).catch(() => {})
   }, [])
 
   // Signing in, out or as someone else starts again. A layout effect, so it's done before the screens ask for a read.
@@ -43,6 +53,7 @@ export function SpendingProvider({ children }: { children: React.ReactNode }) {
     turn.current++
     readFor.current = null
     setRead(null)
+    setNames({})
     setError(null)
     if (!owner) {
       AsyncStorage.removeItem(KEY).catch(() => {})
@@ -57,7 +68,9 @@ export function SpendingProvider({ children }: { children: React.ReactNode }) {
       .then((raw) => {
         const saved = raw ? (JSON.parse(raw) as Saved) : null
         // A read from Supabase may have beaten it.
-        if (live && saved?.owner === owner) setRead((now) => now ?? withLocal(saved.rows, local.current))
+        if (!live || saved?.owner !== owner) return
+        setRead((now) => now ?? withLocal(saved.rows, local.current))
+        setNames((now) => ({ ...saved.names, ...now }))
       })
       .catch(() => {})
     return () => { live = false }
@@ -77,7 +90,16 @@ export function SpendingProvider({ children }: { children: React.ReactNode }) {
       .then((rows) => {
         if (mine !== turn.current) return
         setError(null)
-        keep(withLocal(rows.map((r) => ({ ...r, facts: Array.isArray(r.facts) ? (r.facts as FactRow["facts"]) : null })), local.current), owner)
+        const all = withLocal(rows.map((r) => ({ ...r, facts: Array.isArray(r.facts) ? (r.facts as FactRow["facts"]) : null })), local.current)
+        keep(all, owner)
+        // Deleted items keep their last name. One that can't be found shows as a removed item.
+        const ids = goneItems(all, pantry.current).filter((id) => !known.current[id])
+        if (!ids.length) return
+        fetchUndoCopies(ids)
+          .then((copies) => {
+            if (mine === turn.current) keep(withLocal(all, local.current), owner, { ...known.current, ...lastNames(ids, copies as Pick<HistoryEntry, "undo">[]) })
+          })
+          .catch(() => {})
       })
       .catch((e: unknown) => {
         if (mine !== turn.current) return
@@ -87,7 +109,7 @@ export function SpendingProvider({ children }: { children: React.ReactNode }) {
       })
   }, [owner, syncedAt, keep])
 
-  const value = React.useMemo(() => ({ rows: read, error, refresh }), [read, error, refresh])
+  const value = React.useMemo(() => ({ rows: read, names, error, refresh }), [read, names, error, refresh])
   return <SpendingContext value={value}>{children}</SpendingContext>
 }
 
@@ -99,3 +121,6 @@ export function useSpending() {
   useFocusEffect(refresh)
   return ctx
 }
+
+/** What deleted items were called, by id, without asking for a read: for each line of the list. */
+export const useDeletedNames = () => React.use(SpendingContext)?.names ?? {}
