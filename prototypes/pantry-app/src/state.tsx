@@ -299,15 +299,19 @@ function usePantryState() {
     },
 
     /**
-     * The stepper on the item panel's shared row (1 Jan 2027): one undated unit more (bought today) or fewer (used).
-     * Units with a date are left alone, unlike setStock, which uses the soonest date first.
+     * The stepper on a row of the item panel (1 Jan 2027): one more (bought today) or one fewer (used) of the units with
+     * that use-by date, or with none. setStock can't do this, as it always uses the soonest date first. `undo` puts one
+     * back after a tap on minus, so it isn't a use or a purchase.
      */
-    stepUndated(id: string, by: 1 | -1) {
+    stepUnits(id: string, useBy: string | null, by: 1 | -1, undo = false) {
       commit((s) => edit(s, id, (x) => {
         const units = unitsOf(x)
-        if (by > 0) return { ...withUnits(x, [...units, { open: false, useBy: null, openedAt: null }]), entries: settle(x.entries, 1), boughtAt: todayIso() }
-        // Undated units sort last.
-        return units.length && !units[units.length - 1].useBy ? { ...withUnits(x, units.slice(0, -1)), uses: (x.uses ?? 0) + 1 } : x
+        if (by > 0) {
+          const more = withUnits(x, [...units, { open: false, useBy, openedAt: null }])
+          return undo ? { ...more, uses: Math.max(0, (x.uses ?? 0) - 1) } : { ...more, entries: settle(x.entries, 1), boughtAt: todayIso() }
+        }
+        const k = units.findIndex((u) => u.useBy === useBy)
+        return k < 0 ? x : { ...withUnits(x, units.filter((_, j) => j !== k)), uses: (x.uses ?? 0) + 1 }
       }), { title: stockTitle(id), detail: stockDetail(id), itemIds: [id], key: `stock:${id}` })
     },
 
