@@ -40,6 +40,9 @@
   --placeholder: oklch(0.579 0.030 133.2); /* #737E6C generated */
   --link: oklch(0.422 0.053 141.8); /* #3D553A */
   --nav-active: oklch(0.633 0.141 63.6); /* #C4740A darkened from #E68A0A for 3:1 (Isaac, 26 Nov 2026) */
+  /* The due pill (Home's Use it up). Brighter than the light tab underline, so its words pass 4.5:1 (5.1:1). */
+  --due: oklch(0.715 0.159 64.4); /* #E68A0A */
+  --due-foreground: oklch(0.301 0.041 139.5); /* #23331F */
   --status-out: oklch(0.784 0.144 86.2); /* #E1B136 */
   --status-out-foreground: oklch(0.301 0.041 139.5); /* #23331F */
   --status-low: oklch(0.937 0.054 92.2); /* #F7EAC2 */
@@ -102,6 +105,8 @@
   --placeholder: oklch(0.720 0.031 130.8); /* #9EA995 generated */
   --link: oklch(0.802 0.146 88.2); /* #E5B83A */
   --nav-active: oklch(0.715 0.159 64.4); /* #E68A0A TOKENS-03 */
+  --due: oklch(0.715 0.159 64.4); /* #E68A0A */
+  --due-foreground: oklch(0.301 0.041 139.5); /* #23331F */
   --status-out: oklch(0.802 0.146 88.2); /* #E5B83A */
   --status-out-foreground: oklch(0.301 0.041 139.5); /* #23331F */
   --status-low: oklch(0.446 0.072 120.0); /* #4F5A2A */

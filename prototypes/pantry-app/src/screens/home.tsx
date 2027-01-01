@@ -162,7 +162,7 @@ function WhenPill({ date }: { date: string }) {
   const n = daysUntil(date)
   if (n <= 1) {
     return (
-      <span className="shrink-0 rounded-full bg-(--nav-active) px-3.5 py-1 text-[11px] font-semibold tracking-widest text-(--status-out-foreground) uppercase">
+      <span className="shrink-0 rounded-full bg-(--due) px-3.5 py-1 text-[11px] font-semibold tracking-widest text-(--due-foreground) uppercase">
         {n < 0 ? "Past its date" : n === 0 ? "Today" : "Tomorrow"}
       </span>
     )

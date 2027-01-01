@@ -470,6 +470,7 @@ Six columns in two rows: Walnut light, dark and focus, then Thyme light, dark an
 ### Gaps
 
 - **The New pill's glow is still gold.** It's a drop shadow in `#C2A86A` at 60%. Effect colours with alpha can't take a token without losing the alpha, so in Thyme the glow is gold under a mustard pill. The code mixes the glow from `--new`.
+- **`due` and `due-foreground` aren't in Figma yet** (1 January 2027): the web Home's Past its date, Today and Tomorrow pill. Thyme light and dark `#E68A0A` with `#23331F`; Walnut light `#7A6840` with `#FFFFE6`, dark `#C2A86A` with `#2A1D15`.
 - **No web header component.** The web nav underline (`nav-active`) isn't in the library: the header is frames in the Collca screens file, which draw `primary`.
 - **The library needs publishing** (Assets → Publish in Figma) before the Collca screens file sees the new modes and tokens. The plugin can't publish.
 - **Screens file:** its frames are set to the old modes by id, so they show Walnut. Nothing there is in Thyme yet.
