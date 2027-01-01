@@ -85,7 +85,7 @@ function pickLine({ recipe, usesUp }: Pick) {
   return [recipe.minutes > 0 ? minutesText(recipe.minutes) : "", recipe.serves ? `serves ${recipe.serves}` : "", `you have everything${uses}.`].filter(Boolean).join(" · ")
 }
 
-function Tonight() {
+function Tonight({ className }: { className?: string }) {
   const { db, items } = usePantry()
   const picks = React.useMemo(() => tonightPicks(db.recipes, items), [db.recipes, items])
   const [at, setAt] = React.useState(0)
@@ -96,10 +96,10 @@ function Tonight() {
   const others = picks.length > 1 ? [1, 2].map((k) => (i + k) % picks.length).filter((k, n, a) => k !== i && a.indexOf(k) === n) : []
 
   return (
-    <section aria-labelledby="tonight" className="@container flex min-h-[420px] min-w-0 flex-col rounded-lg bg-(--status-out) text-(--status-out-foreground)">
+    <section aria-labelledby="tonight" className={cn("@container flex min-h-[420px] min-w-0 flex-col rounded-lg border border-transparent bg-(--status-out) text-(--status-out-foreground)", className)}>
       <div className="flex flex-1 flex-col justify-between gap-6 p-8">
         <div className="flex min-w-0 flex-col gap-4">
-          <Eyebrow className="text-[13px] text-(--status-out-foreground)">{label}</Eyebrow>
+          <Eyebrow className="text-[13px] leading-6 text-(--status-out-foreground)">{label}</Eyebrow>
           {pick ? (
             <>
               <h2 id="tonight" className="font-serif text-[40px] leading-[1.05] font-bold @2xl:text-[54px]">{pick.recipe.name}</h2>
@@ -116,11 +116,11 @@ function Tonight() {
           <div className="flex flex-wrap gap-3">
             {pick ? (
               <>
-                <Button size="lg" className="h-14 bg-(--focus) px-8 text-(--focus-foreground) hover:bg-(--focus)/90" onClick={() => navigate({ name: "recipe-full", id: pick.recipe.id, tab: "cook" })}>
+                <Button size="lg" className="h-14 bg-(--focus) px-6 @sm:px-8 text-(--focus-foreground) hover:bg-(--focus)/90" onClick={() => navigate({ name: "recipe-full", id: pick.recipe.id, tab: "cook" })}>
                   Start cooking
                 </Button>
                 {picks.length > 1 && (
-                  <Button size="lg" variant="outline" className="h-14 border-(--status-out-foreground) bg-transparent px-7 text-(--status-out-foreground) hover:bg-(--status-out-foreground)/10" onClick={() => setAt(i + 1)}>
+                  <Button size="lg" variant="outline" className="h-14 border-(--status-out-foreground) bg-transparent px-5 @sm:px-7 text-(--status-out-foreground) hover:bg-(--status-out-foreground)/10" onClick={() => setAt(i + 1)}>
                     Another
                   </Button>
                 )}
@@ -229,7 +229,7 @@ function NextShop() {
     low ? `${low} ${low === 1 ? "Staple" : "Staples"} running low` : null,
   ].filter(Boolean).join(" · ")
   return (
-    <section aria-labelledby="next-shop" className="flex flex-col justify-between gap-6 rounded-lg bg-(--focus) p-10 text-(--focus-foreground)">
+    <section aria-labelledby="next-shop" className="flex min-w-0 flex-col justify-between gap-6 rounded-lg border border-transparent bg-(--focus) p-8 text-(--focus-foreground)">
       <div className="flex flex-col gap-4">
         <h2 id="next-shop"><Eyebrow className="text-[13px] text-(--focus-foreground)">Next shop</Eyebrow></h2>
         <p className="flex items-baseline gap-4">
@@ -279,10 +279,10 @@ function UsedTile({ item }: { item: Item }) {
   )
 }
 
-function UsedOne({ all }: { all: Item[] }) {
+function UsedOne({ all, className }: { all: Item[]; className?: string }) {
   const often = all.filter((i) => i.inStock > 0).sort((a, b) => (b.uses ?? 0) - (a.uses ?? 0) || a.name.localeCompare(b.name)).slice(0, TILES)
   return (
-    <section aria-labelledby="used-one" data-tour="use-field" className="flex flex-col gap-6 rounded-lg border border-border bg-card/40 p-10">
+    <section aria-labelledby="used-one" data-tour="use-field" className={cn("flex min-w-0 flex-col gap-6 rounded-lg border border-border bg-card/40 p-8", className)}>
       <div className="flex items-baseline justify-between gap-4">
         <h2 id="used-one"><Eyebrow className="text-[13px] text-foreground">Used one? Tap it</Eyebrow></h2>
         <a href="#/pantry" className="text-sm underline underline-offset-4 hover:no-underline">All {all.length} items</a>
@@ -351,15 +351,14 @@ export function Home({ item, recipe }: { item?: string; recipe?: string }) {
 
         {view === "today" ? (
           <>
-            {/* Three columns. Under 1280px To review goes across, below the other two. */}
-            <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-8 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]">
-              <Tonight />
+            {/* One grid of thirds for both rows, so the cards' edges line up. Under 1280px Tonight takes two thirds and
+                To review goes across, below Tonight and Use it up. */}
+            <div className="grid grid-cols-3 gap-8">
+              <Tonight className="col-span-2 xl:col-span-1" />
               <UseItUp all={all} />
-              <ToReview className="col-span-2 xl:col-span-1" />
-            </div>
-            <div className={cn("grid gap-8", hasShop && "grid-cols-[minmax(0,1fr)_minmax(0,2fr)]")}>
+              <ToReview className="col-span-3 xl:col-span-1" />
               <NextShop />
-              <UsedOne all={all} />
+              <UsedOne all={all} className={hasShop ? "col-span-2" : "col-span-3"} />
             </div>
           </>
         ) : (
