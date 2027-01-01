@@ -1,7 +1,7 @@
-// Home (new design, 27 Nov 2026): Today and Insights. Today is a greeting, then four cards: Tonight (one recipe you
-// can cook now, picked as the phone's Home picks it), Use it up (what goes off first), the next shop (hidden with
-// nothing to buy) and Used one? Tap it (the most-used items, with −1). A bar under them says what's waiting to be
-// reviewed. Insights (insights.tsx) adds up the facts on History entries for this week, month or year.
+// Home (new design, 27 Nov 2026): Today and Insights. Today is a greeting, then the cards: Tonight (one recipe you
+// can cook now, picked as the phone's Home picks it), Use it up (what goes off first) and To review (new items and
+// aisle guesses; hidden with nothing to check), then the next shop (hidden with nothing to buy) and Used one? Tap it
+// (the most-used items, with −1). Insights (insights.tsx) adds up the facts on History entries for this week, month or year.
 // Search moved to the header (it was already there) and History to a panel off the header's clock.
 import * as React from "react"
 import { Button } from "@/components/ui/button"
@@ -15,7 +15,7 @@ import { usePantry } from "../state"
 import { Eyebrow, Segmented } from "../components"
 import { ItemPanel } from "./item-panel"
 import { RecipePanel } from "./recipe"
-import { ReviewBar } from "../review"
+import { ToReview, useReviews } from "../review"
 import { Insights, insightsTitle, periodLabel } from "../insights"
 import type { Period } from "../insights-model"
 
@@ -111,56 +111,60 @@ function Tonight() {
   const others = picks.length > 1 ? [1, 2].map((k) => (i + k) % picks.length).filter((k, n, a) => k !== i && a.indexOf(k) === n) : []
 
   return (
-    <section aria-labelledby="tonight" className="flex min-h-[420px] flex-col justify-between gap-6 rounded-lg bg-(--status-out) p-11 text-(--status-out-foreground)">
-      <div className="flex items-start justify-between gap-8">
-        <div className="flex min-w-0 flex-col gap-4">
-          <Eyebrow className="text-[13px] text-(--status-out-foreground)">{label}</Eyebrow>
-          {pick ? (
-            <>
-              <h2 id="tonight" className="font-serif text-[54px] leading-[1.05] font-bold">{pick.recipe.name}</h2>
-              <p className="max-w-[640px] text-lg leading-snug">{pickLine(pick)}</p>
-            </>
-          ) : (
-            <>
-              <h2 id="tonight" className="font-serif text-[44px] leading-[1.05] font-bold">Nothing you can cook from what's in</h2>
-              <p className="max-w-[640px] text-lg leading-snug">Every recipe is short of something. Recipes shows what each one needs.</p>
-            </>
-          )}
+    <section aria-labelledby="tonight" className="@container flex min-h-[420px] min-w-0 flex-col rounded-lg bg-(--status-out) text-(--status-out-foreground)">
+      <div className="flex flex-1 flex-col justify-between gap-6 p-8 @2xl:p-11">
+        <div className="flex items-start justify-between gap-8">
+          <div className="flex min-w-0 flex-col gap-4">
+            <Eyebrow className="text-[13px] text-(--status-out-foreground)">{label}</Eyebrow>
+            {pick ? (
+              <>
+                <h2 id="tonight" className="font-serif text-[40px] leading-[1.05] font-bold @2xl:text-[54px]">{pick.recipe.name}</h2>
+                <p className="max-w-[640px] text-lg leading-snug">{pickLine(pick)}</p>
+              </>
+            ) : (
+              <>
+                <h2 id="tonight" className="font-serif text-[36px] leading-[1.05] @2xl:text-[44px] font-bold">Nothing you can cook from what's in</h2>
+                <p className="max-w-[640px] text-lg leading-snug">Every recipe is short of something. Recipes shows what each one needs.</p>
+              </>
+            )}
+          </div>
+          <PotArt className="mt-16 hidden size-52 shrink-0 @2xl:block" />
         </div>
-        <PotArt className="mt-16 size-52 shrink-0" />
-      </div>
-      <div className="flex flex-col gap-5">
-        <div className="flex gap-3">
-          {pick ? (
-            <>
-              <Button size="lg" className="h-14 bg-(--focus) px-8 text-(--focus-foreground) hover:bg-(--focus)/90" onClick={() => navigate({ name: "recipe-full", id: pick.recipe.id, tab: "cook" })}>
-                Start cooking
-              </Button>
-              {picks.length > 1 && (
-                <Button size="lg" variant="outline" className="h-14 border-(--status-out-foreground) bg-transparent px-7 text-(--status-out-foreground) hover:bg-(--status-out-foreground)/10" onClick={() => setAt(i + 1)}>
-                  Another
+        {/* In the narrow card (three columns) the pot sits above the buttons, so the name keeps the full width. */}
+        <PotArt className="size-44 shrink-0 self-center @2xl:hidden" />
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-wrap gap-3">
+            {pick ? (
+              <>
+                <Button size="lg" className="h-14 bg-(--focus) px-8 text-(--focus-foreground) hover:bg-(--focus)/90" onClick={() => navigate({ name: "recipe-full", id: pick.recipe.id, tab: "cook" })}>
+                  Start cooking
                 </Button>
-              )}
-            </>
-          ) : (
-            <Button size="lg" className="h-14 bg-(--focus) px-8 text-(--focus-foreground) hover:bg-(--focus)/90" onClick={() => navigate({ name: "recipes", tab: "cook" })}>
-              See recipes
-            </Button>
+                {picks.length > 1 && (
+                  <Button size="lg" variant="outline" className="h-14 border-(--status-out-foreground) bg-transparent px-7 text-(--status-out-foreground) hover:bg-(--status-out-foreground)/10" onClick={() => setAt(i + 1)}>
+                    Another
+                  </Button>
+                )}
+              </>
+            ) : (
+              <Button size="lg" className="h-14 bg-(--focus) px-8 text-(--focus-foreground) hover:bg-(--focus)/90" onClick={() => navigate({ name: "recipes", tab: "cook" })}>
+                See recipes
+              </Button>
+            )}
+          </div>
+          {others.length > 0 && (
+            <p className="text-[15px]">
+              Or:{" "}
+              {others.map((k, n) => (
+                <React.Fragment key={picks[k].recipe.id}>
+                  {n > 0 && " · "}
+                  <button type="button" className="underline underline-offset-4 hover:no-underline" onClick={() => setAt(k)}>
+                    {picks[k].recipe.name}
+                  </button>
+                </React.Fragment>
+              ))}
+            </p>
           )}
         </div>
-        {others.length > 0 && (
-          <p className="text-[15px]">
-            Or:{" "}
-            {others.map((k, n) => (
-              <React.Fragment key={picks[k].recipe.id}>
-                {n > 0 && " · "}
-                <button type="button" className="underline underline-offset-4 hover:no-underline" onClick={() => setAt(k)}>
-                  {picks[k].recipe.name}
-                </button>
-              </React.Fragment>
-            ))}
-          </p>
-        )}
       </div>
     </section>
   )
@@ -192,7 +196,7 @@ function WhenPill({ date }: { date: string }) {
   return <span className="shrink-0 text-sm text-muted-foreground">{local(date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</span>
 }
 
-function UseItUp({ all }: { all: Item[] }) {
+function UseItUp({ all, className }: { all: Item[]; className?: string }) {
   const [more, setMore] = React.useState(false)
   const due = all
     .filter((i) => i.inStock > 0)
@@ -201,7 +205,7 @@ function UseItUp({ all }: { all: Item[] }) {
     .sort((a, b) => a.date.localeCompare(b.date) || a.item.name.localeCompare(b.item.name))
   const shown = more ? due : due.slice(0, USE_UP_SHOWN)
   return (
-    <section aria-labelledby="use-it-up" data-tour="use-today" className="flex flex-col gap-4 rounded-lg border border-border bg-card/40 p-10">
+    <section aria-labelledby="use-it-up" data-tour="use-today" className={cn("flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-card/40 p-10", className)}>
       <div className="flex items-baseline justify-between gap-4">
         <h2 id="use-it-up"><Eyebrow className="text-[13px] text-foreground">Use it up</Eyebrow></h2>
         {due.length > USE_UP_SHOWN && (
@@ -318,6 +322,7 @@ function UsedOne({ all }: { all: Item[] }) {
 
 export function Home({ item, recipe }: { item?: string; recipe?: string }) {
   const { items } = usePantry()
+  const reviews = useReviews()
   const [view, setView] = React.useState<View>("today")
   const [period, setPeriod] = React.useState<Period>("month")
   const all = Object.values(items).filter((i) => !i.oneOff)
@@ -367,15 +372,16 @@ export function Home({ item, recipe }: { item?: string; recipe?: string }) {
 
         {view === "today" ? (
           <>
-            <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-8">
+            {/* Three columns when there's something to review. Under 1280px it goes across, below the other two. */}
+            <div className={cn("grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-8", reviews.total > 0 && "xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]")}>
               <Tonight />
-              <UseItUp all={all} />
+              <UseItUp all={all} className={cn(reviews.total > 0 && "p-8")} />
+              {reviews.total > 0 && <ToReview reviews={reviews} className="col-span-2 xl:col-span-1" />}
             </div>
             <div className={cn("grid gap-8", hasShop && "grid-cols-[minmax(0,1fr)_minmax(0,2fr)]")}>
               <NextShop />
               <UsedOne all={all} />
             </div>
-            <ReviewBar />
           </>
         ) : (
           <Insights period={period} />
