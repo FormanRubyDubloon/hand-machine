@@ -2,8 +2,8 @@
 // list in place). Two tabs, as on the phone. New lists items marked New (added from a recipe, an import or Claude, with
 // their location and aisle guessed), each with Open and Looks right. Aisles lists guesses for items with no aisle in a
 // store, from the tags of items already placed there (guessAisles in the model), each with Yes, Change (that store's
-// aisle dropdown, in the row; Isaac, 31 Dec 2026) and Not this, and Accept all. Home leaves the column out when there's
-// nothing to review.
+// aisle dropdown, in the row; Isaac, 31 Dec 2026) and Not this, and Accept all. With nothing to
+// review the column stays and says so (Isaac, 1 Jan 2027).
 import * as React from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -32,7 +32,7 @@ const noKey = (g: AisleGuess) => `${g.storeId}:${g.itemId}`
 const SHOWN = 3
 
 /** What's waiting: the New items, and every store's aisle guesses (the default store first) less those said no to. */
-export function useReviews() {
+function useReviews() {
   const { db, items } = usePantry()
   const [no, setNo] = React.useState(readNo)
   const list = Object.values(items)
@@ -48,11 +48,11 @@ export function useReviews() {
       // Private browsing: it comes back next visit.
     }
   }
-  return { fresh, guesses, sayNo, total: fresh.length + guesses.length }
+  return { fresh, guesses, sayNo }
 }
 
-export function ToReview({ reviews, className }: { reviews: ReturnType<typeof useReviews>; className?: string }) {
-  const { fresh, guesses, sayNo } = reviews
+export function ToReview({ className }: { className?: string }) {
+  const { fresh, guesses, sayNo } = useReviews()
   const { db, items, actions } = usePantry()
   const [tab, setTab] = React.useState<Tab | null>(null)
   const [all, setAll] = React.useState(false)
@@ -102,18 +102,20 @@ export function ToReview({ reviews, className }: { reviews: ReturnType<typeof us
           </button>
         )}
       </div>
-      <FilterChips<Tab>
-        aria-label="What to review"
-        value={shown}
-        onValueChange={(v) => {
-          setTab(v)
-          setAll(false)
-        }}
-        options={[
-          { value: "new", label: "New", count: fresh.length },
-          { value: "aisles", label: "Aisles", count: guesses.length },
-        ]}
-      />
+      {(fresh.length > 0 || guesses.length > 0) && (
+        <FilterChips<Tab>
+          aria-label="What to review"
+          value={shown}
+          onValueChange={(v) => {
+            setTab(v)
+            setAll(false)
+          }}
+          options={[
+            { value: "new", label: "New", count: fresh.length },
+            { value: "aisles", label: "Aisles", count: guesses.length },
+          ]}
+        />
+      )}
       {rows.length ? (
         <ul className="flex flex-col">
           {shown === "new" &&
@@ -167,7 +169,7 @@ export function ToReview({ reviews, className }: { reviews: ReturnType<typeof us
             })}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground">{shown === "new" ? "Nothing new to check." : "No aisle guesses to check."}</p>
+        <p className="text-sm text-muted-foreground">{!fresh.length && !guesses.length ? "No reviews required." : shown === "new" ? "Nothing new to check." : "No aisle guesses to check."}</p>
       )}
       {shown === "aisles" && guesses.length > 1 && (
         <Button size="xs" variant="outline" className="mt-auto self-start" onClick={() => take(guesses)}>Accept all {guesses.length}</Button>

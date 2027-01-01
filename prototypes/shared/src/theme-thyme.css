@@ -63,9 +63,6 @@
   --focus-muted: oklch(0.869 0.023 126.3); /* #D0D7C7 */
   --focus-gold: oklch(0.802 0.146 88.2); /* #E5B83A */
   --focus-gold-foreground: oklch(0.259 0.034 139.8); /* #1B2818 */
-  /* Home's Tonight pot, drawn on the --status-out card (as the phone's potBody and potKnob). */
-  --pot-body: oklch(0.497 0.094 119.8); /* #5C6A26 */
-  --pot-knob: oklch(0.633 0.141 63.6); /* #C4740A */
   /* Insights' spend by tag (four tags, then the rest) and weekly bars (spend-1, this week spend-2).
      Checked with the dataviz validator for colour-blind and normal-vision separation, 27 Nov 2026. */
   --spend-1: oklch(0.497 0.094 119.8); /* #5C6A26 */
