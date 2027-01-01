@@ -40,6 +40,7 @@ export type Insights = {
   thrown: { pence: number; qty: number; share: number; list: { itemId: string; qty: number; pence?: number; at: string }[] }
   /** Spend for each of the last eight weeks, oldest first; the last is this week. */
   weeks: { start: string; pence: number }[]
+  /** Of the finished weeks only. */
   weekAverage: number
   /** Spend by an item's first tag, biggest first; null is no tag (or a deleted item). */
   byTag: { tagId: string | null; pence: number }[]
@@ -106,6 +107,16 @@ export function paceText(item: Item, perDay: number): string {
 /** At least this many uses before an item's pace is shown. */
 export const PACE_MIN_USES = 3
 
+/**
+ * The average of a chart's finished weeks or months (Isaac, 1 Jan 2027). Bars are oldest first, and the last is the
+ * present one, left out as it would pull the average down until it ends. Ones before the first fact are left out too,
+ * so a new account isn't averaged with empty weeks. 0 until one has finished, which hides the line.
+ */
+export function finishedAverage(bars: { start: string; pence: number }[], since: string | null) {
+  const counted = bars.slice(0, -1).filter((_, n) => since && Date.parse(bars[n + 1].start) > Date.parse(since))
+  return counted.length ? Math.round(sum(counted.map((b) => b.pence)) / counted.length) : 0
+}
+
 export function insights(rows: FactRow[], items: Items, period: Period, now = new Date()): Insights {
   const all = factsIn(rows)
   const from = periodStart(period, now)
@@ -146,9 +157,7 @@ export function insights(rows: FactRow[], items: Items, period: Period, now = ne
     return { start: start.toISOString(), pence: spend(all.filter((f): f is Bought => f.kind === "bought" && between(f.at, start, end))) }
   })
   const firstAt = all.length ? all.reduce((a, f) => (f.at < a ? f.at : a), all[0].at) : null
-  // The average leaves out weeks before the first fact, so a new account isn't averaged with empty weeks.
-  const counted = weeks.filter((w) => firstAt && Date.parse(w.start) + 7 * DAY > Date.parse(firstAt))
-  const weekAverage = counted.length ? Math.round(sum(counted.map((w) => w.pence)) / counted.length) : 0
+  const weekAverage = finishedAverage(weeks, firstAt)
 
   const byTag = new Map<string | null, number>()
   for (const f of bought) {

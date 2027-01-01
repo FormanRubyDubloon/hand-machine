@@ -1,7 +1,7 @@
 // Spending on the phone (Isaac, 1 Jan 2027): the chart on Home and the purchases by day behind it. The sums are the
 // web's own (prototypes/pantry-app/src/insights-model.ts), so both apps show the same figures. This adds what only the
 // phone needs. Pure, so it's tested (test/spending.test.ts).
-import { factsIn, insights, spending, type FactRow, type SpendTrip } from "../../../prototypes/pantry-app/src/insights-model"
+import { factsIn, finishedAverage, insights, spending, type FactRow, type SpendTrip } from "../../../prototypes/pantry-app/src/insights-model"
 import { money, shortDate } from "../../../prototypes/pantry-app/src/model"
 import type { PhoneState } from "../data/state"
 
@@ -27,23 +27,43 @@ export const pounds = (pence: number) => (Math.abs(pence) >= 10000 ? `£${Math.r
 /** To the penny, with a proper minus for a tick taken back. */
 export const exact = (pence: number) => (pence < 0 ? `−${money(-pence)}` : money(pence))
 
-/** The chart's weeks, oldest first, and the line under the figure for the one picked. */
-export function weeklySpend(rows: FactRow[], items: PhoneState["items"], now = new Date()) {
-  const i = insights(rows, items, "week", now)
-  const last = i.weeks.length - 1
+/** Home's chart by week (the default) or by month. */
+export type SpendBy = "week" | "month"
+/** How many months the chart shows; weeks are Insights' eight. */
+const MONTHS = 6
+
+/**
+ * The chart's bars, oldest first and the present week or month last, and the wording for the one picked. The average
+ * is of finished weeks or months only, as in the web's Insights.
+ */
+export function spendChart(rows: FactRow[], items: PhoneState["items"], by: SpendBy, now = new Date()) {
+  const i = insights(rows, items, by, now)
+  let [bars, average] = [i.weeks, i.weekAverage]
+  if (by === "month") {
+    const start = (back: number) => new Date(now.getFullYear(), now.getMonth() - back, 1)
+    bars = Array.from({ length: MONTHS }, (_, n) => {
+      const from = start(MONTHS - 1 - n)
+      return { start: from.toISOString(), pence: spending(rows, items, from).pence }
+    })
+    average = finishedAverage(bars, i.since)
+  }
+  const last = bars.length - 1
+  const monthOf = (n: number, month: "long" | "short") => new Date(bars[n].start).toLocaleDateString("en-GB", { month })
   return {
     /** False until something has been bought, with or without a price. */
     any: factsIn(rows).some((f) => f.kind === "bought" && f.qty > 0),
-    weeks: i.weeks,
-    average: i.weekAverage,
+    bars,
+    average,
     unpriced: i.spent.unpriced,
-    name: (n: number) => (n === last ? "This week" : n === last - 1 ? "Last week" : `Week of ${shortDate(i.weeks[n].start)}`),
-    /** "£8.20 less than the week before". Nothing for the first bar, or when the week before had no spend. */
+    /** The label under the first bar. */
+    from: by === "week" ? shortDate(bars[0].start) : monthOf(0, "short"),
+    name: (n: number) => (n === last ? `This ${by}` : n === last - 1 ? `Last ${by}` : by === "week" ? `Week of ${shortDate(bars[n].start)}` : monthOf(n, "long")),
+    /** "£8.20 less than the week before". Nothing for the first bar, or when the one before had no spend. */
     versus: (n: number) => {
-      const before = i.weeks[n - 1]?.pence
+      const before = bars[n - 1]?.pence
       if (!before) return ""
-      const diff = i.weeks[n].pence - before
-      const than = n === last ? "last week" : "the week before"
+      const diff = bars[n].pence - before
+      const than = n === last ? `last ${by}` : `the ${by} before`
       return diff === 0 ? `The same as ${than}` : `${pounds(Math.abs(diff))} ${diff < 0 ? "less" : "more"} than ${than}`
     },
   }
