@@ -249,6 +249,10 @@ export function withUnits(i: Item, units: Unit[]): Item {
   })
 }
 
+/** Dates in the item's order: the open ones stay first, where they are, and the rest go soonest first. */
+export const sortDates = (dates: (string | null)[], open = 0) =>
+  [...dates.slice(0, open), ...dates.slice(open).sort((a, b) => (a ?? "9999").localeCompare(b ?? "9999"))]
+
 const addDays = (iso: string, days: number) => {
   const [y, m, d] = iso.split("-").map(Number)
   const t = new Date(Date.UTC(y, m - 1, d + days))
@@ -320,7 +324,7 @@ export function inDaysText(iso: string | null | undefined) {
   return n > 30 ? "" : `In ${plural(n, "day")}`
 }
 /** The soonest use-by date for something you have. */
-export const soonest = (i: Item) => (i.inStock > 0 && !i.noExpiry ? (i.useBy ?? []).find((d): d is string => !!d) ?? null : null)
+export const soonest = (i: Item) => (i.inStock > 0 && !i.noExpiry ? [...(i.useBy ?? [])].filter((d): d is string => !!d).sort()[0] ?? null : null)
 
 /** "Just now", "12 min ago", "Today, 09:14", "Yesterday, 11:05", "Thu 12 Nov". */
 export function whenText(iso: string) {

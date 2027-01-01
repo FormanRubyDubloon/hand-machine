@@ -3,7 +3,7 @@
 // and saves on Add item. Edit shows the units first, folds every other detail into rows (one open
 // at a time) and saves each change as it's made. PAN-17 (merge) opens over Edit.
 import * as React from "react"
-import { ArrowLeftRightIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, MinusIcon, PlusIcon, ShoppingCartIcon, XIcon } from "lucide-react"
+import { ArrowLeftRightIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, MinusIcon, PlusIcon, ShoppingCartIcon, Trash2Icon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -14,9 +14,10 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Switch } from "@/components/ui/switch"
 import {
   addListBox, aisleTiles, aisleTitle, amountOf, cap, categoriesAtoZ, dateText, daysUntil, entryTotal, haveText, isBulk, isStaple, listBox, locationLabel, locations,
-  lower, matchesName, money, nameList, needOf, normalise, openUnit, plural, recipesUsing, shortfall, todayIso, unitNames, unitsOf, whenText,
+  lower, matchesName, money, nameList, needOf, normalise, plural, recipesUsing, shortfall, todayIso, unitNames, unitsOf, whenText,
   itemAisle, tagsOf, withAisle, withTags, withUnits, type AisleValue, type Item, type ListBox, type Location, type Store, type Unit, parsePence, penceText,
 } from "../model"
+import { withA } from "../article"
 import { navigate } from "../router"
 import { usePantry } from "../state"
 import { Eyebrow, Field, PriceInput } from "../components"
@@ -831,9 +832,10 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
   const [nameDraft, setNameDraft] = React.useState("")
   const [menuOpen, setMenuOpen] = React.useState(false)
   const [confirmDelete, setConfirmDelete] = React.useState(false)
+  const [confirmRow, setConfirmRow] = React.useState<{ open: boolean; useBy: string | null; count: number }>({ open: false, useBy: null, count: 0 })
   const [merge, setMerge] = React.useState(false)
-  const [editing, setEditing] = React.useState<{ index: number; value: string } | null>(null)
-  const [notice, setNotice] = React.useState<{ text: string; undo?: Unit } | null>(null)
+  const [editing, setEditing] = React.useState<{ index: number; value: string; count: number } | null>(null)
+  const [notice, setNotice] = React.useState<{ text: string; entryId?: string; step?: { useBy: string | null } } | null>(null)
   const [stockNote, setStockNote] = React.useState("")
   // Bulk → Counted keeps which packs were open, so switching back restores them.
   const [wasOpen, setWasOpen] = React.useState<Pick<Item, "open" | "openedAt"> | null>(null)
@@ -857,8 +859,8 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
   const key = `panel:${i.id}`
 
   const save = (next: Item, opts?: { title?: string; merge?: boolean }) => {
-    actions.saveItem(normalise(next), false, { key: opts?.merge === false ? undefined : key, title: opts?.title })
     setSavedOnce(true)
+    return actions.saveItem(normalise(next), false, { key: opts?.merge === false ? undefined : key, title: opts?.title })
   }
   const set = (patch: Partial<Item>) => save({ ...i, ...patch })
 
@@ -868,38 +870,73 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
     ? "None in stock"
     : [cap(unitText2(i, n)), openN ? `${openN} open` : null, hasUseBy && soonestDate ? `soonest use by ${dayText(soonestDate)}` : null].filter(Boolean).join(" · ")
 
-  const unitLabel = (k: number) => `${cap(one)} ${k + 1}`
+  // Units with the same use-by date, or none, are all the same, so they share one row with a stepper (1 Jan 2027,
+  // Isaac). A Bulk pack gets a row of its own once it's open. `ks` are the row's places in `units`.
+  const rows: { u: Unit; ks: number[] }[] = []
+  units.forEach((u, k) => {
+    const same = u.open ? undefined : rows.find((x) => !x.u.open && x.u.useBy === u.useBy)
+    if (same) same.ks.push(k)
+    else rows.push({ u, ks: [k] })
+  })
+  const countText = (c: number) => `${c} ${c === 1 ? one : many}`
   const act = (k: number) => {
     const u = units[k]
-    const name = unitLabel(k)
+    const name = `1 ${one}`
     setEditing(null)
-    if (bulk && !u.open) {
-      const { item: next, movedTo } = openUnit(i, k)
-      save(next, { title: `Opened a ${one} of ${lower(i.name)}`, merge: false })
-      setNotice({ text: movedTo ? `${name} opened, so use by is now ${dayText(movedTo)}.` : `${name} opened.` })
+    if (!u.open) {
+      const done = actions.openPack(i.id, k)
+      if (!done) return
+      setSavedOnce(true)
+      setNotice({ text: done.movedTo ? `${name} opened, so use by is now ${dayText(done.movedTo)}.` : `${name} opened.`, entryId: done.entryId })
       return
     }
     const rest = units.filter((_, j) => j !== k)
-    save({ ...withUnits(i, rest), uses: (i.uses ?? 0) + 1 }, { title: bulk ? `Finished a ${one} of ${lower(i.name)}` : `Used ${amountOf(i, 1)}`, merge: false })
-    setNotice({ text: `${name} ${bulk ? "finished" : "used"}.`, undo: u })
+    const entryId = save({ ...withUnits(i, rest), uses: (i.uses ?? 0) + 1 }, { title: `Finished ${withA(one)} of ${lower(i.name)}`, merge: false })
+    setNotice({ text: `${name} finished.`, entryId })
+  }
+  const stepRow = (useBy: string | null, by: 1 | -1) => {
+    setEditing(null)
+    actions.stepUnits(i.id, useBy, by)
+    setSavedOnce(true)
+    setNotice(by > 0 ? { text: `1 ${one} added.` } : { text: `1 ${one} used.`, step: { useBy } })
+  }
+  // Never had them (1 Jan 2027): gone without counting as used. A row of several goes as a whole, after a question.
+  const removeUnits = (ks: number[], name: string) => {
+    setEditing(null)
+    setConfirmRow((c) => ({ ...c, open: false }))
+    const gone = actions.deleteUnits(i.id, ks)
+    if (!gone) return
+    setSavedOnce(true)
+    setNotice({ text: `${cap(name)} deleted, not counted as used.${gone.pence ? ` ${money(gone.pence)} came off Spending.` : ""}`, entryId: gone.entryId })
   }
   const undoRemove = () => {
-    if (!notice?.undo) return
-    save(withUnits(i, [...units, notice.undo]), { title: `Put back ${amountOf(i, 1)}`, merge: false })
-    setNotice(null)
+    if (notice?.entryId) {
+      actions.undo(notice.entryId)
+      return setNotice(null)
+    }
+    if (notice?.step) {
+      actions.stepUnits(i.id, notice.step.useBy, 1, true)
+      return setNotice(null)
+    }
   }
   const addUnit = () => {
     const next = withUnits(i, [...units, { open: false, useBy: null, openedAt: null }])
     save(next, { title: `Added ${amountOf(i, 1)}`, merge: false })
     // Undated units sort last, so the new one is at the end.
-    if (hasUseBy) setEditing({ index: next.inStock - 1, value: "" })
+    // Adding several in a row counts them up, to date them together.
+    const dating = editing && units[editing.index] && !units[editing.index].open && !units[editing.index].useBy ? editing : null
+    if (hasUseBy) setEditing({ index: next.inStock - 1, value: dating?.value ?? "", count: (dating?.count ?? 0) + 1 })
     setNotice({ text: hasUseBy ? "Added. Set its use-by date." : "Added, bought today." })
   }
   const commitDate = () => {
     if (!editing) return
-    const u = units[editing.index]
-    if (u && (editing.value || null) !== u.useBy) {
-      save(withUnits(i, units.map((x, j) => (j === editing.index ? { ...x, useBy: editing.value || null } : x))), { title: `Changed a use-by date for ${i.name}` })
+    setNotice(null)
+    const row = rows.find((x) => x.ks.includes(editing.index))
+    if (row && (editing.value || null) !== row.u.useBy) {
+      const dated = row.ks.slice(0, editing.count)
+      save(withUnits(i, units.map((x, j) => (dated.includes(j) ? { ...x, useBy: editing.value || null } : x))), {
+        title: dated.length > 1 ? `Changed the use-by date of ${amountOf(i, dated.length)}` : `Changed a use-by date for ${i.name}`,
+      })
     }
     setEditing(null)
   }
@@ -926,7 +963,9 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
   const priceSummary = i.price ? `${money(i.price)}${i.priceEstimate ? " (estimate)" : ""}` : "No price"
   const usedIn = recipesUsing(db.recipes, i.id)
   const last = db.history.find((h) => h.itemIds?.includes(i.id))
-  const sortHint = n > 1 ? (bulk ? "Open first, then soonest use-by" : hasUseBy ? "Soonest use-by first" : "") : ""
+  // Undoing anything else puts the whole item back as it was, so only while it's the item's last change.
+  const canUndo = notice?.step || (notice?.entryId && last?.id === notice.entryId)
+  const sortHint = rows.length > 1 ? (openN ? "Open first, then soonest use-by" : "Soonest use-by first") : ""
   const soon = (iso: string) => daysUntil(iso) <= 14
   const weeks = i.useWithinWeeks ?? 0
 
@@ -1025,46 +1064,85 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
             </div>
             {n > 0 ? (
               <ul className="border-t border-border">
-                {units.map((u, k) => {
-                  const name = unitLabel(k)
-                  const actLabel = bulk ? (u.open ? "Finished" : "Open it") : "Used it"
+                {rows.map(({ u, ks }) => {
+                  const k = ks[0]
+                  const several = ks.length > 1
+                  const name = u.open ? `the open ${one}` : countText(ks.length)
+                  const dating = hasUseBy && editing && ks.includes(editing.index) ? editing : null
+                  const count = dating ? Math.min(dating.count, ks.length) : 0
+                  const dateForm = dating && (
+                    <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); commitDate() }}>
+                      <input
+                        type="date"
+                        aria-label={`Use-by date for ${u.open ? name : countText(count)}`}
+                        autoFocus
+                        value={dating.value}
+                        onChange={(e) => setEditing({ ...dating, value: e.target.value })}
+                        onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setEditing(null))}
+                        className={cn("h-9 rounded-[4px] border border-primary bg-background px-1.5 text-sm", focus)}
+                      />
+                      <button type="submit" className={cn(primaryButton, "h-9 px-3", focus)}>Done</button>
+                    </form>
+                  )
+                  // Dating a row of several: pick how many it's for. They get a row of their own.
+                  if (dating && several) {
+                    return (
+                      <li key={u.useBy ?? "none"} className="flex flex-col gap-3 border-b border-border py-3">
+                        <div className="flex items-center gap-3 text-sm">
+                          <span className="font-semibold">Use-by date for</span>
+                          <Counter value={count} min={1} max={ks.length} onChange={(c) => setEditing({ ...dating, count: c })} label="How many the date is for" less="Date one fewer" more="Date one more" />
+                          <span className="text-muted-foreground">of {countText(ks.length)}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {dateForm}
+                          <button type="button" className={cn(quietButton, "h-9 px-3", focus)} onClick={() => setEditing(null)}>Cancel</button>
+                        </div>
+                      </li>
+                    )
+                  }
                   return (
-                    <li key={k} className="flex min-h-[60px] items-center gap-3 border-b border-border py-2">
-                      <span className="w-16 shrink-0 text-sm font-semibold">{name}</span>
-                      {bulk && (
-                        <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full border border-primary px-2 text-[10px] font-semibold tracking-[0.1em] uppercase", u.open ? "bg-primary text-primary-foreground" : "bg-background")}>
-                          {u.open ? "Open" : "Full"}
+                    <li key={u.open ? k : (u.useBy ?? "none")} className="flex min-h-[60px] items-center gap-3 border-b border-border py-2">
+                      <span className="w-16 shrink-0 text-sm font-semibold">{cap(several ? many : one)}</span>
+                      {u.open && (
+                        <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full border border-primary bg-primary px-2 text-[10px] font-semibold tracking-[0.1em] text-primary-foreground uppercase")}>
+                          Open
                         </span>
                       )}
                       <div className="flex min-w-0 flex-1 items-center gap-2">
                         {!hasUseBy ? (
                           <span className="text-sm text-muted-foreground">{u.openedAt ? `Opened ${dayText(u.openedAt)}` : "No use-by date"}</span>
-                        ) : editing?.index === k ? (
-                          <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); commitDate() }}>
-                            <input
-                              type="date"
-                              aria-label={`Use-by date for ${name}`}
-                              autoFocus
-                              value={editing.value}
-                              onChange={(e) => setEditing({ index: k, value: e.target.value })}
-                              onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setEditing(null))}
-                              className={cn("h-9 rounded-[4px] border border-primary bg-background px-1.5 text-sm", focus)}
-                            />
-                            <button type="submit" className={cn(primaryButton, "h-9 px-3", focus)}>Done</button>
-                          </form>
-                        ) : (
+                        ) : dateForm ?? (
                           <button
                             type="button"
                             aria-label={`Change use-by date for ${name}, now ${u.useBy ? dayText(u.useBy) : "not set"}`}
-                            onClick={() => setEditing({ index: k, value: u.useBy ?? "" })}
+                            onClick={() => setEditing({ index: k, value: u.useBy ?? "", count: ks.length })}
                             className={cn("border-b border-dashed border-[var(--line-strong)] py-1 text-left text-sm", u.useBy ? "text-foreground" : "text-muted-foreground", u.useBy && soon(u.useBy) && "font-bold", focus)}
                           >
                             {u.useBy ? `Use by ${dayText(u.useBy)}` : "Set use-by date"}
                           </button>
                         )}
                       </div>
-                      <button type="button" aria-label={`${actLabel}: ${name}`} onClick={() => act(k)} className={cn("h-9 shrink-0 rounded-[4px] border border-primary bg-background px-3.5 text-xs font-semibold tracking-[0.1em] uppercase hover:bg-muted", focus)}>
-                        {actLabel}
+                      {bulk && !u.open && !dating && (
+                        <button type="button" aria-label={`Open 1 ${one}${u.useBy ? ` to use by ${dayText(u.useBy)}` : ""}`} onClick={() => act(k)} className={cn("h-9 shrink-0 rounded-[4px] px-2 text-xs font-semibold tracking-[0.1em] uppercase hover:bg-muted", focus)}>
+                          {several ? "Open one" : "Open it"}
+                        </button>
+                      )}
+                      {!u.open ? (
+                        // No room beside the date field, and it's only open for a moment.
+                        !dating && <Counter value={ks.length} onChange={(c) => stepRow(u.useBy, c > ks.length ? 1 : -1)} label={`${cap(many)} ${u.useBy ? `to use by ${dayText(u.useBy)}` : "with no use-by date"}`} less={`Used 1 ${one}`} more={`Add 1 ${one}`} />
+                      ) : (
+                        <button type="button" aria-label={`Finished: ${name}`} onClick={() => act(k)} className={cn("h-9 shrink-0 rounded-[4px] border border-primary bg-background px-3.5 text-xs font-semibold tracking-[0.1em] uppercase hover:bg-muted", focus)}>
+                          Finished
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`Delete ${name}, never had ${several ? "them" : "it"}`}
+                        title={several ? "Delete all: never had them" : "Delete: never had it"}
+                        onClick={() => (several ? setConfirmRow({ open: true, useBy: u.useBy, count: ks.length }) : removeUnits(ks, name))}
+                        className={cn("-mr-2.5 -ml-1 flex size-9 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-destructive", focus)}
+                      >
+                        <Trash2Icon aria-hidden className="size-4" />
                       </button>
                     </li>
                   )
@@ -1088,13 +1166,13 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
               </label>
             )}
             <div className="flex min-h-10 items-center justify-between gap-3">
-              <button type="button" onClick={addUnit} className={cn(quietButton, "inline-flex items-center gap-2", focus)}>
+              <button type="button" onClick={addUnit} className={cn(quietButton, "inline-flex shrink-0 items-center gap-2", focus)}>
                 <PlusIcon aria-hidden className="size-3.5" />
-                {i.unit ? `Add a ${one}` : "Add one"}
+                {i.unit ? `Add ${withA(one)}` : "Add one"}
               </button>
               <span role="status" className="flex items-center gap-2.5 text-right text-[13px] text-muted-foreground">
                 {notice?.text}
-                {notice?.undo && <button type="button" className={cn("text-[13px] font-semibold text-foreground underline", focus)} onClick={undoRemove}>Undo</button>}
+                {canUndo && <button type="button" className={cn("text-[13px] font-semibold text-foreground underline", focus)} onClick={undoRemove}>Undo</button>}
               </span>
             </div>
           </section>
@@ -1126,8 +1204,8 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
                 <StepRow
                   title="Use within, once open"
                   sub={weeks
-                    ? `When you open a ${one}, its use-by becomes the printed date or ${plural(weeks, "week")} from opening, whichever is sooner.`
-                    : `Off, so opening a ${one} doesn't change its use-by date.`}
+                    ? `When you open ${withA(one)}, its use-by becomes the printed date or ${plural(weeks, "week")} from opening, whichever is sooner.`
+                    : `Off, so opening ${withA(one)} doesn't change its use-by date.`}
                 >
                   <Counter
                     size="md"
@@ -1254,6 +1332,29 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
         </div>
       </PanelShell>
       <MergeDialog open={merge} onOpenChange={setMerge} keepId={i.id} onDone={onClose} />
+      <Dialog open={confirmRow.open} onOpenChange={(open) => setConfirmRow({ ...confirmRow, open })}>
+        <DialogContent className="gap-6 p-8 sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="text-[22px]">Delete {countText(confirmRow.count)}?</DialogTitle>
+            <DialogDescription>
+              Delete them if you never had them. They won't count as used, and any recorded as bought come off Spending, newest first.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmRow({ ...confirmRow, open: false })}>Keep them</Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                // A sync can change the row while the question is up: delete no more than it asked about.
+                const ks = (rows.find((x) => !x.u.open && x.u.useBy === confirmRow.useBy)?.ks ?? []).slice(0, confirmRow.count)
+                removeUnits(ks, countText(ks.length))
+              }}
+            >
+              Delete all {confirmRow.count}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

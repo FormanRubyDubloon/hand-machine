@@ -89,6 +89,7 @@ function toRecipe(r) {
     editedAt: r.edited_at
   };
 }
+var datesInPlace = (dates = []) => dates.slice(0, dates.findLastIndex((d) => !!d) + 1);
 var unitText = (u) => u?.[0] ?? null;
 var tagsKnown = (i, known) => (i.tagIds ?? (i.categoryId ? [i.categoryId] : [])).filter((t) => known.has(t));
 function toRow(i, knownCategories) {
@@ -110,7 +111,7 @@ function toRow(i, knownCategories) {
     price: i.price ?? null,
     price_is_estimate: i.price !== void 0 && !!i.priceEstimate,
     brand: i.brand ?? null,
-    use_by: i.noExpiry ? [] : (i.useBy ?? []).filter((d) => !!d),
+    use_by: i.noExpiry ? [] : datesInPlace(i.useBy),
     no_expiry: !!i.noExpiry,
     open_counts: !!i.openCounts,
     open_low: !!i.openLow,
@@ -118,7 +119,7 @@ function toRow(i, knownCategories) {
     store_ids: i.where ?? [],
     aisles: i.aisleAt ?? {},
     bought_at: i.boughtAt ?? null,
-    opened_at: (i.openedAt ?? []).filter((d) => !!d),
+    opened_at: datesInPlace(i.openedAt),
     one_off: !!i.oneOff,
     ordered: !!i.ordered,
     needs_review: !!i.review,
@@ -360,6 +361,7 @@ function withUnits(i, units) {
     openedAt: bulk ? sorted.slice(0, open).map((u) => u.openedAt) : void 0
   });
 }
+var sortDates = (dates, open = 0) => [...dates.slice(0, open), ...dates.slice(open).sort((a, b) => (a ?? "9999").localeCompare(b ?? "9999"))];
 var addDays = (iso, days) => {
   const [y, m, d] = iso.split("-").map(Number);
   const t = new Date(Date.UTC(y, m - 1, d + days));
@@ -398,7 +400,7 @@ var DAY = 864e5;
 var startOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 var daysUntil = (iso) => Math.round((startOf(new Date(iso)) - startOf(/* @__PURE__ */ new Date())) / DAY);
 var todayIso = () => new Date(Date.now() - (/* @__PURE__ */ new Date()).getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-var soonest = (i) => i.inStock > 0 && !i.noExpiry ? (i.useBy ?? []).find((d) => !!d) ?? null : null;
+var soonest = (i) => i.inStock > 0 && !i.noExpiry ? [...i.useBy ?? []].filter((d) => !!d).sort()[0] ?? null : null;
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 var money = (pence) => `\xA3${(pence / 100).toFixed(2)}`;
 var lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -575,7 +577,7 @@ function itemLine(i, categories, stores = []) {
     if (d) parts.push(`use by ${dateWithDays(d)}`);
   }
   if (i.packSize) parts.push(`pack size ${i.packSize.amount} ${i.packSize.measure}`);
-  const opened = (i.openedAt ?? []).filter((x) => !!x);
+  const opened = (isBulk(i) ? i.openedAt ?? [] : []).filter((x) => !!x);
   if (opened.length) parts.push(`opened ${opened.join(", ")}`);
   if (isOpenLow(i)) parts.push("open pack running low");
   if (i.location) parts.push(locationLabel(i.location).toLowerCase());
@@ -802,7 +804,6 @@ function isoDate(v) {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new ToolError(`Dates are YYYY-MM-DD, not "${String(v)}".`);
   return s;
 }
-var byDate = (a, b) => a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1;
 var stockDetail = (i) => `${cap(haveText(i))} left${needOf(i) > 0 && isStaple(i) ? " \xB7 below minimum, on the list" : ""}`;
 var confirmed = { type: "boolean", description: "true only after the user has agreed to this change in the chat." };
 var itemRef = { type: "string", description: "The item's id (from search_pantry), or its exact name." };
@@ -952,7 +953,7 @@ var tools = [
         if (filter === "no_price") return !i.price;
         if (filter === "estimated_price") return !!i.price && !!i.priceEstimate;
         if (filter === "use_soon") {
-          const d = (i.useBy ?? []).find((x) => !!x);
+          const d = soonest(i);
           return i.inStock > 0 && !!d && (new Date(d).getTime() - Date.now()) / 864e5 <= 7;
         }
         return true;
@@ -1184,7 +1185,7 @@ ${list.map(({ recipe }) => recipeLine(recipe, data.items)).join("\n")}`;
       const old = [...i.useBy ?? []].slice(0, i.inStock);
       while (old.length < i.inStock) old.push(null);
       const fresh = Array.from({ length: amount }, (_, n) => dates[n] ?? null);
-      const next = { ...withStock(i, i.inStock + amount), useBy: [...old, ...fresh].sort(byDate), entries: settle(i.entries, amount), boughtAt: ctx.now().toISOString().slice(0, 10) };
+      const next = { ...withStock(i, i.inStock + amount), useBy: sortDates([...old, ...fresh], i.open), entries: settle(i.entries, amount), boughtAt: ctx.now().toISOString().slice(0, 10) };
       await commit(ctx, { items: [next], title: `Added ${amountOf(i, amount)}`, detail: stockDetail(normalise(next)), itemIds: [i.id], counts: { as: "stock" } });
       return `Done. ${itemLine(ctx.data.items[i.id], ctx.data.categories, ctx.data.stores)}`;
     }
@@ -1585,7 +1586,7 @@ ${recipeLine(recipe, ctx.data.items)}`;
         if (n < 1 || n > dates.length) throw new ToolError(dates.length ? `position is 1 to ${dates.length}: ${next.name} has ${plural(dates.length, "dated unit")} in stock.` : `${next.name} has nothing in stock to date.`);
         const was = dates[n - 1];
         dates[n - 1] = one.date === null ? null : isoDate(one.date);
-        next.useBy = dates.sort(byDate);
+        next.useBy = sortDates(dates, next.open);
         said.push(`use-by ${was ?? "undated"} \u2192 ${one.date ?? "undated"}`);
       }
       if (Array.isArray(c.opened_at)) {

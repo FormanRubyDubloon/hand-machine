@@ -11,11 +11,13 @@ import {
   syncHistory, syncRecipes, syncStores,
 } from "./sync"
 import { deleteCategories } from "../../shared/src/pantry-remote"
+import { withA } from "./article"
+import { unbought } from "./insights-model"
 import { keepOneOff, swapOneOff } from "./one-off"
 import { href } from "./router"
 import type { CategoryColour, CategoryIcon } from "../../shared/src/category-look"
 import {
-  amountOf, cap, factsOf, hasTag, haveText, tagsOf, withAisle, withTags, unitText, nameList, isBulk, isToday, lower, needOf, normalise, openUnit, plural, settle, todayIso, unitsOf, withStock, withUnits,
+  amountOf, cap, factsOf, hasTag, haveText, tagsOf, withAisle, withTags, unitText, nameList, isBulk, isToday, lower, money, needOf, normalise, openUnit, plural, settle, todayIso, unitsOf, withStock, withUnits,
   type Corrected, type Fact, type Counts, type Db, type HistoryEntry, type Item, type Items, type Recipe, type Snapshot, type Store, type Who,
 } from "./model"
 
@@ -285,15 +287,52 @@ function usePantryState() {
       const i = ref.current.items[id]
       if (!i || i.inStock === 0) return
       commit((s) => edit(s, id, (x) => ({ ...withStock(x, x.inStock - 1), uses: (x.uses ?? 0) + 1 })), {
-        title: `Finished a ${i.unit?.[0] ?? "pack"} of ${lower(i.name)}`, detail: stockDetail(id), itemIds: [id], counts: { as: "stock" },
+        title: `Finished ${withA(i.unit?.[0] ?? "pack")} of ${lower(i.name)}`, detail: stockDetail(id), itemIds: [id], counts: { as: "stock" },
       })
     },
-    openPack(id: string) {
+    /** Opens the unit at `index` in unitsOf, or the soonest one that isn't open. Returns the History entry and its new use-by, if that moved. */
+    openPack(id: string, index?: number): { entryId: string; movedTo: string | null } | undefined {
       const i = ref.current.items[id]
       if (!i || (i.open ?? 0) >= i.inStock) return
-      commit((s) => edit(s, id, (x) => openUnit(x).item), {
-        title: `Opened a ${i.unit?.[0] ?? "pack"} of ${lower(i.name)}`, detail: stockDetail(id), itemIds: [id],
+      const entryId = commit((s) => edit(s, id, (x) => openUnit(x, index).item), {
+        title: `Opened ${withA(i.unit?.[0] ?? "pack")} of ${lower(i.name)}`, detail: stockDetail(id), itemIds: [id],
       })
+      return { entryId, movedTo: openUnit(i, index).movedTo }
+    },
+
+    /**
+     * The stepper on a row of the item panel (1 Jan 2027): one more (bought today) or one fewer (used) of the unopened
+     * units with that use-by date, or with none. setStock can't do this, as it always uses the soonest date first. `undo` puts one
+     * back after a tap on minus, so it isn't a use or a purchase.
+     */
+    stepUnits(id: string, useBy: string | null, by: 1 | -1, undo = false) {
+      commit((s) => edit(s, id, (x) => {
+        const units = unitsOf(x)
+        if (by > 0) {
+          const more = withUnits(x, [...units, { open: false, useBy, openedAt: null }])
+          return undo ? { ...more, uses: Math.max(0, (x.uses ?? 0) - 1) } : { ...more, entries: settle(x.entries, 1), boughtAt: todayIso() }
+        }
+        const k = units.findIndex((u) => !u.open && u.useBy === useBy)
+        return k < 0 ? x : { ...withUnits(x, units.filter((_, j) => j !== k)), uses: (x.uses ?? 0) + 1 }
+      }), { title: stockTitle(id), detail: stockDetail(id), itemIds: [id], key: `stock:${id}` })
+    },
+
+    /**
+     * Deletes units that were never in the pantry (1 Jan 2027, Isaac): not used, not thrown out, and as many come off
+     * the item's newest purchases in Spending. `indexes` are their places in unitsOf. Returns the History entry and
+     * what came off, for the panel's notice.
+     */
+    deleteUnits(id: string, indexes: number[]): { entryId: string; pence: number } | undefined {
+      const i = ref.current.items[id]
+      const gone = i ? unitsOf(i).filter((_, k) => indexes.includes(k)) : []
+      if (!gone.length) return
+      const off = unbought(ref.current.db.history, ref.current.items, id, { count: gone.length, openedAt: gone.length === 1 ? gone[0].openedAt : null })
+      const pence = off?.pence ?? 0
+      const entryId = commit((s) => edit(s, id, (x) => withUnits(x, unitsOf(x).filter((_, k) => !indexes.includes(k)))), {
+        title: `Deleted ${amountOf(i, gone.length)}`, detail: `Never in the pantry, so not counted as used${pence ? ` · ${money(pence)} off Spending` : ""}`,
+        itemIds: [id], facts: off ? [off.fact] : undefined,
+      })
+      return { entryId, pence }
     },
 
     /**
@@ -318,7 +357,7 @@ function usePantryState() {
      */
     saveItem(draft: Item, isNew: boolean, opts?: { key?: string; title?: string; detail?: string }) {
       const before = ref.current.items[draft.id]
-      commit(
+      return commit(
         (s) => {
           const bought = before ? draft.inStock - before.inStock : 0
           // More in stock (or a new item with some) is a purchase: today is its bought date, unless it was set by hand.

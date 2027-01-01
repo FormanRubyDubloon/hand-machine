@@ -41,7 +41,7 @@ export type Row = {
   price: number | null
   price_is_estimate?: boolean
   brand: string | null
-  use_by: string[]
+  use_by: (string | null)[]
   no_expiry?: boolean
   open_counts?: boolean
   open_low?: boolean
@@ -54,7 +54,7 @@ export type Row = {
   needs_review?: boolean
   uses: number
   list_entries: ListEntryRow[] | null
-  opened_at: string[]
+  opened_at: (string | null)[]
   edited_at: string
   created_at?: string
 }
@@ -172,6 +172,12 @@ export function toRecipe(r: RecipeRow): SharedRecipe {
 }
 
 /** The database keeps one free-text unit ("bag"); the app guesses the plural back (see unitPair). */
+/**
+ * Dates line up with units by their place, so an undated one before a dated one is kept as null (1 Jan 2027; it was
+ * dropped, which moved the next unit's date onto an undated open one). Undated ones at the end are left off.
+ */
+const datesInPlace = (dates: (string | null)[] = []) => dates.slice(0, dates.findLastIndex((d) => !!d) + 1)
+
 const unitText = (u: SharedItem["unit"]) => u?.[0] ?? null
 
 /** An item's tags, as Supabase can store them (tags it has). */
@@ -197,7 +203,7 @@ export function toRow(i: SharedItem, knownCategories: Set<string>) {
     price: i.price ?? null,
     price_is_estimate: i.price !== undefined && !!i.priceEstimate,
     brand: i.brand ?? null,
-    use_by: i.noExpiry ? [] : (i.useBy ?? []).filter((d): d is string => !!d),
+    use_by: i.noExpiry ? [] : datesInPlace(i.useBy),
     no_expiry: !!i.noExpiry,
     open_counts: !!i.openCounts,
     open_low: !!i.openLow,
@@ -205,7 +211,7 @@ export function toRow(i: SharedItem, knownCategories: Set<string>) {
     store_ids: i.where ?? [],
     aisles: i.aisleAt ?? {},
     bought_at: i.boughtAt ?? null,
-    opened_at: (i.openedAt ?? []).filter((d): d is string => !!d),
+    opened_at: datesInPlace(i.openedAt),
     one_off: !!i.oneOff,
     ordered: !!i.ordered,
     needs_review: !!i.review,
