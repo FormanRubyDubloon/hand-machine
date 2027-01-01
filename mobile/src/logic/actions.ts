@@ -335,6 +335,21 @@ export const openOne = (s: PhoneState, id: string) => edit(s, id, (x) => openUni
 export const setOpenLow = (s: PhoneState, id: string, on: boolean) => withShopRow(edit(s, id, (x) => ({ ...x, openLow: on || undefined })), id)
 
 export const setMin = (s: PhoneState, id: string, n: number) => withShopRow(edit(s, id, (x) => ({ ...x, target: Math.max(0, n) })), id)
+/**
+ * An item's stock rules, as the web's item panel sets them (1 Jan 2027): Counted or Bulk, its unit, the size of each,
+ * whether it has use-by dates, and the weeks to use a pack within once open. Going to Counted makes open packs whole,
+ * and turning use-by dates off drops the ones it had; `typeOf` and `datesOf`
+ * keep what Undo puts back.
+ */
+export type StockRules = Pick<Item, "type" | "unit" | "packSize" | "noExpiry" | "useWithinWeeks" | "open" | "openedAt" | "openLow" | "useBy">
+export const setRules = (s: PhoneState, id: string, patch: Partial<StockRules>) => withShopRow(edit(s, id, (x) => ({ ...x, ...patch })), id)
+export const setType = (s: PhoneState, id: string, type: Item["type"]) =>
+  s.items[id]?.type === type ? s : setRules(s, id, { type, open: type === "bulk" ? 0 : undefined, openedAt: undefined, openLow: undefined })
+export const setHasUseBy = (s: PhoneState, id: string, on: boolean) => setRules(s, id, on ? { noExpiry: undefined } : { noExpiry: true, useBy: [] })
+/** What a change of type, or turning use-by dates off, loses. Undo puts it back. */
+export const typeOf = (i: Item): Partial<StockRules> => ({ type: i.type, open: i.open, openedAt: i.openedAt, openLow: i.openLow, useBy: i.useBy })
+export const datesOf = (i: Item): Partial<StockRules> => ({ noExpiry: i.noExpiry, useBy: i.useBy })
+
 export const setLocation = (s: PhoneState, id: string, location: Location) => edit(s, id, (x) => ({ ...x, location }))
 export const setCategory = (s: PhoneState, id: string, categoryId: string) => edit(s, id, (x) => ({ ...x, categoryId }))
 export const setNotes = (s: PhoneState, id: string, notes: string) => edit(s, id, (x) => ({ ...x, notes: notes.trim() || undefined }))

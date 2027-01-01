@@ -14,22 +14,16 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Switch } from "@/components/ui/switch"
 import {
   addListBox, aisleTiles, aisleTitle, amountOf, cap, categoriesAtoZ, dateText, daysUntil, entryTotal, haveText, isBulk, isStaple, listBox, locationLabel, locations,
-  lower, matchesName, measureText, money, nameList, needOf, normalise, openUnit, plural, recipesUsing, shortfall, todayIso, unitNames, unitsOf, whenText,
+  lower, matchesName, money, nameList, needOf, normalise, openUnit, plural, recipesUsing, shortfall, todayIso, unitNames, unitsOf, whenText,
   itemAisle, tagsOf, withAisle, withTags, withUnits, type AisleValue, type Item, type ListBox, type Location, type Store, type Unit, parsePence, penceText,
 } from "../model"
 import { navigate } from "../router"
 import { usePantry } from "../state"
 import { Eyebrow, Field, PriceInput } from "../components"
 import { tidyPrice, typePrice } from "../../../shared/src/price-entry"
+import { parseSize, pluralise, sizeText, typeExplain } from "../stock-rules"
 
-/** "bag" → "bags", "loaf" → "loaves", "box" → "boxes". */
-export function pluralise(word: string) {
-  if (!word) return word
-  if (/(s|x|ch|sh)$/.test(word)) return `${word}es`
-  if (/f$/.test(word)) return word.replace(/f$/, "ves")
-  if (/[^aeiou]y$/.test(word)) return word.replace(/y$/, "ies")
-  return `${word}s`
-}
+export { pluralise }
 
 export function blankItem(name = ""): Item {
   return { id: `item-${Date.now().toString(36)}`, name, type: "counted", target: 0, inStock: 1, categoryId: "", where: [], useBy: [null] }
@@ -46,16 +40,6 @@ function dayText(iso: string) {
   if (months > -10 && months < 9) return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
   return d.toLocaleDateString("en-GB", { month: "short", year: "numeric" })
 }
-
-/** "350 g", "1.5 kg", "500ml" → a pack size. Anything else is null. */
-function parseSize(text: string): Item["packSize"] | null {
-  const m = text.trim().toLowerCase().match(/^(\d+(?:[.,]\d+)?)\s*(g|kg|ml|l|litres?)$/)
-  if (!m) return null
-  const n = parseFloat(m[1].replace(",", "."))
-  const big = m[2] === "kg" || m[2].startsWith("l")
-  return { amount: Math.round(big ? n * 1000 : n), measure: m[2] === "g" || m[2] === "kg" ? "g" : "ml" }
-}
-const sizeText = (i: Item) => (i.packSize ? measureText(i.packSize.amount, i.packSize.measure) : "")
 
 const splitNames = (text: string) => text.split(",").map((s) => s.trim()).filter(Boolean)
 
@@ -383,14 +367,6 @@ function SizeField({ item, onChange }: { item: Item; onChange: (size: Item["pack
       {bad && <span className={hint}>Use grams or millilitres, like 350 g or 1.5 kg.</span>}
     </label>
   )
-}
-
-const typeExplain = (i: Item, adding: boolean) => {
-  const [one, many] = unitNames(i)
-  if (!isBulk(i)) return "Used up in one go, like tins or eggs. You count how many you have."
-  return adding
-    ? `Used a bit at a time, like flour or rice. New ${many} start full. Open ones don't count towards your minimum.`
-    : `Used a bit at a time, like flour or rice. Each ${one} is full or open, and only full ones count towards your minimum.`
 }
 
 function PanelShell({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode; footer?: React.ReactNode }) {
