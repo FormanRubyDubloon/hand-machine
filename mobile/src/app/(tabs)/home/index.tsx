@@ -1,7 +1,8 @@
 // HOME (HOME-1, 26 Nov 2026, claude/collca-home-1-handoff.zip): the first tab, and where the app opens. Top to bottom:
-// a greeting with the date; Tonight, one recipe you can cook now on a mustard card (Another swaps it); Use it up, the
-// three items going off soonest; Spending, the last eight weeks (1 Jan 2027); and, fixed at the bottom, a bar for the shop. It replaced Batch 5's emblem, count tiles
-// and Want to cook list. Pull down to sync, as on the other tabs.
+// a greeting with the date; Tonight, one recipe you can cook now on a mustard card (Another swaps it); Spending, the
+// last eight weeks (1 Jan 2027, Isaac's choice of place); Use it up, the three items going off soonest; and, fixed at the
+// bottom, a bar for the shop. It replaced Batch 5's emblem, count tiles and Want to cook list. Pull down to sync, as on
+// the other tabs.
 import { router } from "expo-router"
 import { ArrowRight, ChevronRight } from "lucide-react-native"
 import * as React from "react"
@@ -67,6 +68,8 @@ export default function Home() {
 
         <Tonight />
 
+        <HomeSpending labelStyle={small} />
+
         <View>
           <Label style={[small, { marginBottom: 4 }]}>Use it up</Label>
           {home.useSoon.length ? (
@@ -91,8 +94,6 @@ export default function Home() {
         {/* Aisle guesses from tags (27 Nov 2026): a single row, only when there are some for the store picked, or any store. */}
         {guesses > 0 &&
           row("aisles", plural(guesses, "aisle guess", "aisle guesses") + " to check", `At ${guessAt}, from your tags`, () => router.navigate({ pathname: "/pantry/browse", params: { review: "aisles" } }), `${plural(guesses, "aisle guess", "aisle guesses")} to check at ${guessAt}`)}
-
-        <HomeSpending labelStyle={small} />
       </ScrollView>
 
       {/* The shop bar, fixed above the safe area (Isaac's choice, 26 Nov 2026); hidden with nothing to buy. */}
