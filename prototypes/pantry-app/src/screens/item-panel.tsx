@@ -898,7 +898,7 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
     setEditing(null)
     actions.stepUnits(i.id, useBy, by)
     setSavedOnce(true)
-    setNotice(by > 0 ? { text: `1 ${one} added.` } : { text: `1 ${one} used.`, step: { useBy } })
+    setNotice(by > 0 ? { text: `1 ${one} added.` } : { text: `Minus 1 ${one}.`, step: { useBy } })
   }
   // Never had them (1 Jan 2027): gone without counting as used. A row of several goes as a whole, after a question.
   const removeUnits = (ks: number[], name: string) => {
