@@ -474,3 +474,4 @@ Six columns in two rows: Walnut light, dark and focus, then Thyme light, dark an
 - **The library needs publishing** (Assets → Publish in Figma) before the Collca screens file sees the new modes and tokens. The plugin can't publish.
 - **Screens file:** its frames are set to the old modes by id, so they show Walnut. Nothing there is in Thyme yet.
 - **Contrast** was checked in the code, not in Figma.
+- **`phone-tab-bar` still shows the emblem** in primary for Home. Since 1 January 2027 the phone's Home tab is Collca's flower in its own colours (`logoPetals`, `logoCentre` in `mobile/src/ui/theme.ts`).
