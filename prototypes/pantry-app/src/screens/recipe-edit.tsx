@@ -2,7 +2,10 @@
 // Claude, so this is a first, plain take for him to review: the same side panel, one field per
 // recipe property, one row per ingredient, method as one step per line.
 import * as React from "react"
-import { ChevronDownIcon, HeadingIcon, PlusIcon, XIcon } from "lucide-react"
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type Announcements, type DragEndEvent } from "@dnd-kit/core"
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
+import { ChevronDownIcon, GripVerticalIcon, HeadingIcon, PlusIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -27,6 +30,22 @@ const isHeading = (l: Line): l is Extract<Line, { heading: string }> => "heading
 const newIngredient = (): Ingredient => ({ text: "", itemId: "", need: 1, buy: 1 })
 
 const columns = "grid-cols-[1.4fr_1fr_64px_76px_76px_28px_28px]"
+
+const dragId = (l: Line) => `line-${l.key}`
+
+/** A row a subheading can be dragged past. Only subheadings get a handle; ingredients just make room. */
+function SortableLine({ id, className, children }: { id: string; className?: string; children: (handle: React.ComponentProps<"button">, moving: boolean) => React.ReactNode }) {
+  const s = useSortable({ id })
+  return (
+    <div
+      ref={s.setNodeRef}
+      style={{ transform: CSS.Translate.toString(s.transform), transition: s.transition }}
+      className={cn(className, s.isDragging && "relative z-10 bg-background shadow-md")}
+    >
+      {children({ ref: s.setActivatorNodeRef, ...s.attributes, ...s.listeners }, s.isDragging)}
+    </div>
+  )
+}
 
 export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; onClose: () => void; onCancel: () => void }) {
   const { items, actions } = usePantry()
@@ -53,6 +72,25 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
     const k = key()
     setAdded(k)
     insertAt(at, { key: k, heading: "" })
+  }
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
+  // Escape puts a dragged subheading back. It mustn't also close the panel, which would lose the edits.
+  const dragging = React.useRef(false)
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    dragging.current = false
+    if (!over || active.id === over.id) return
+    setLines((ls) => arrayMove(ls, ls.findIndex((l) => dragId(l) === active.id), ls.findIndex((l) => dragId(l) === over.id)))
+  }
+  const nameOf = (id: string | number) => {
+    const l = lines.find((x) => dragId(x) === id)
+    return (l && (isHeading(l) ? l.heading : l.ing.text).trim()) || "blank row"
+  }
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up subheading ${nameOf(active.id)}.`,
+    onDragOver: ({ over }) => (over ? `At ${nameOf(over.id)}.` : undefined),
+    onDragEnd: ({ active }) => `Put down subheading ${nameOf(active.id)}.`,
+    onDragCancel: ({ active }) => `Subheading ${nameOf(active.id)} is back where it was.`,
   }
 
   const ok = draft.name.trim() && lines.some((l) => !isHeading(l) && l.ing.text.trim())
@@ -84,7 +122,7 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
   return (
     <SidePanel
       open
-      onClose={onCancel}
+      onClose={() => { if (!dragging.current) onCancel() }}
       width={800}
       eyebrow={recipe ? "Edit recipe" : "New recipe"}
       title={draft.name || "Untitled recipe"}
@@ -139,10 +177,32 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
             <span />
             <span />
           </div>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            accessibility={{ announcements }}
+            onDragStart={() => { dragging.current = true }}
+            onDragCancel={() => { dragging.current = false }}
+            onDragEnd={onDragEnd}
+          >
+          <SortableContext items={lines.map(dragId)} strategy={verticalListSortingStrategy}>
           {lines.map((l, at) => {
-            if (isHeading(l))
+            if (isHeading(l)) {
+              const after = lines[at + 1]
+              const empty = !!l.heading.trim() && (!after || isHeading(after))
               return (
-                <div key={l.key} className="flex items-center gap-3 border-b border-border pt-4 pb-2">
+                <SortableLine key={l.key} id={dragId(l)} className="border-b border-border pt-4 pb-2">
+                  {(handle, moving) => (<>
+                  <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    {...handle}
+                    title="Drag to move"
+                    aria-label={`Move subheading ${l.heading.trim()}`.trim()}
+                    className="-ml-1.5 flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+                  >
+                    <GripVerticalIcon className="size-4" />
+                  </button>
                   <Input
                     value={l.heading}
                     autoFocus={l.key === added}
@@ -154,15 +214,20 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
                   <Button variant="ghost" size="icon-xs" title="Remove subheading" aria-label={`Remove subheading ${l.heading.trim()}`.trim()} onClick={() => removeLine(l.key)}>
                     <XIcon />
                   </Button>
-                </div>
+                  </div>
+                  {empty && !moving && <p className="pt-1 pl-6.5 text-xs text-muted-foreground">Nothing under this yet, so it won't be saved. Drag it above the ingredients it's for.</p>}
+                  </>)}
+                </SortableLine>
               )
+            }
             const g = l.ing
             const k = l.key
             const n = lines.slice(0, at).filter((x) => !isHeading(x)).length + 1
             const above = lines[at - 1]
             const next = lines[at + 1]
             return (
-            <React.Fragment key={k}>
+            <SortableLine key={k} id={dragId(l)} className="flex flex-col gap-2">
+            {() => (<>
             <div className={cn("grid items-center gap-3 border-b border-border pb-2", columns)}>
               <Input
                 value={g.text}
@@ -212,9 +277,12 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
                 Add ingredient here
               </Button>
             )}
-            </React.Fragment>
+            </>)}
+            </SortableLine>
             )
           })}
+          </SortableContext>
+          </DndContext>
           <div className="flex gap-3">
             <Button variant="outline" size="sm" onClick={() => insertAt(lines.length, { key: key(), ing: newIngredient() })}>
               <PlusIcon />
@@ -225,7 +293,7 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
               Add subheading
             </Button>
           </div>
-          <span className="text-xs text-muted-foreground">"Needs" is how many whole units it uses. Tick part-used for a clove of garlic or some milk: Cooked it then asks if you finished it. Tick optional when the recipe works without it: it won't count as missing. H puts a subheading above an ingredient.</span>
+          <span className="text-xs text-muted-foreground">"Needs" is how many whole units it uses. Tick part-used for a clove of garlic or some milk: Cooked it then asks if you finished it. Tick optional when the recipe works without it: it won't count as missing. H puts a subheading above an ingredient, and you can drag a subheading by its handle.</span>
         </section>
 
         <Field label="Method" hint="One step per line. Start a line with # for a subheading, like # Sauce.">
