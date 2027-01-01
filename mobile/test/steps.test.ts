@@ -47,4 +47,19 @@ describe("ingredients for a step", () => {
   it("finds nothing in a step that names no ingredient", () => {
     expect(texts("Serve at once.", keema)).toEqual([])
   })
+
+  it("under a subheading, takes that part's line for an item that's in the recipe twice", () => {
+    const rows = [
+      { text: "1 tsp salt", name: "Salt", itemId: "salt", group: "Meatballs" },
+      { text: "300 g yoghurt", name: "Yoghurt", itemId: "yoghurt", group: "Sauce" },
+      { text: "⅔ of the mint", name: "Mint", itemId: "mint", group: "Sauce" },
+      { text: "pinch of salt", name: "Salt", itemId: "salt", group: "Sauce" },
+      { text: "the remaining mint", name: "Mint", itemId: "mint", group: "To serve" },
+    ]
+    const step = "Blend the yoghurt with the mint and salt."
+    expect(ingredientsForStep(step, rows, "Sauce").map((r) => r.text)).toEqual(["300 g yoghurt", "⅔ of the mint", "pinch of salt"])
+    // Named in another part only: still shown. With no subheading, every line that's named.
+    expect(ingredientsForStep("Serve with the yoghurt.", rows, "To serve").map((r) => r.text)).toEqual(["300 g yoghurt"])
+    expect(ingredientsForStep(step, rows)).toHaveLength(5)
+  })
 })

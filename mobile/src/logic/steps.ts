@@ -42,10 +42,17 @@ export function stepNames(step: string, words: string[]) {
   return words.some((w) => said.has(w))
 }
 
+type StepRow = { text: string; name?: string; otherNames?: string[]; group?: string | null; itemId?: string }
+
 /**
  * The rows a step uses, in the recipe's order. `rows` are the recipe's ingredients with their wording (already
- * scaled to the servings) and, when linked, the pantry item's name and other names.
+ * scaled to the servings) and, when linked, the pantry item's name and other names. `part` is the step's subheading:
+ * when an item is in the recipe more than once (mint in the sauce and to serve), a step under "Sauce" gets the sauce's.
  */
-export function ingredientsForStep<T extends { text: string; name?: string; otherNames?: string[] }>(step: string, rows: T[]): T[] {
-  return rows.filter((r) => stepNames(step, namingWords(r.text, r.name, ...(r.otherNames ?? []))))
+export function ingredientsForStep<T extends StepRow>(step: string, rows: T[], part?: string | null): T[] {
+  const named = rows.filter((r) => stepNames(step, namingWords(r.text, r.name, ...(r.otherNames ?? []))))
+  if (!part) return named
+  const same = (r: T) => r.group?.toLowerCase() === part.toLowerCase()
+  const here = new Set(named.filter((r) => same(r) && r.itemId).map((r) => r.itemId))
+  return named.filter((r) => same(r) || !r.itemId || !here.has(r.itemId))
 }

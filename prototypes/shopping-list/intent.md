@@ -46,6 +46,7 @@ Each recipe records:
 - name
 - ingredients, each with an amount, linked to a pantry item when there is one
 - method
+- subheadings in the ingredients and the method, if it has parts (such as Meatballs, Sauce, To serve)
 - servings
 - prep and cook time
 - tags (such as cuisine and meal type)
@@ -116,6 +117,7 @@ Each recipe records:
 - An ingredient that isn't in the pantry yet becomes a pantry item only once I've bought it (see The shopping list). Items created this way get a minimum of 0 unless I set one, so they aren't Staples and don't land on the shopping list by themselves.
 - Each recipe shows which ingredients I have and which I'm short of.
 - I can filter to recipes I can cook now with current stock. Recipes that use things close to their use-by date are ranked first.
+- A recipe with parts shows its subheadings over the ingredients and the method. They aren't ingredients or steps: they aren't checked against stock, put on the list, counted or timed.
 - Changing the number of servings scales the ingredient amounts.
 - Each recipe has a "Want to cook" button. When I click it, the ingredients I'm short of are added to the shopping list.
 - I can also add any single ingredient to the shopping list from the recipe, including ones I already have some of. Adding one puts 1 pack or unit on the list. The list item's note says what the recipe needs, for example "Sardine linguine: 200 g".

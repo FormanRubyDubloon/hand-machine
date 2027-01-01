@@ -3,6 +3,44 @@
 // prototypes/claude-connection/edge/index.ts
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 
+// prototypes/shared/src/subheadings.ts
+var HEADING = /^#+\s*(.*)$/;
+var groupName = (s) => s?.trim() || null;
+function readMethod(lines) {
+  const method = [];
+  const groups = [];
+  let group = null;
+  for (const line of lines) {
+    const heading = line.trim().match(HEADING);
+    if (heading) {
+      group = groupName(heading[1]);
+      continue;
+    }
+    method.push(line);
+    groups.push(group);
+  }
+  return groups.some(Boolean) ? { method, methodGroups: groups } : { method };
+}
+function methodLines(r) {
+  let last = null;
+  return r.method.flatMap((step, k) => {
+    const group = groupName(r.methodGroups?.[k]);
+    if (group === last) return [step];
+    last = group;
+    return [group ? `# ${group}` : "#", step];
+  });
+}
+function byHeading(list, of) {
+  const parts = [];
+  list.forEach((x, k) => {
+    const heading = groupName(of(x, k));
+    const last = parts[parts.length - 1];
+    if (last && last.heading === heading) last.rows.push(x);
+    else parts.push({ heading, rows: [x] });
+  });
+  return parts;
+}
+
 // prototypes/shared/src/rows.ts
 var ITEM_SELECT = "*, list_entries(position, kind, recipe, qty, at)";
 var toEntry = (r) => ({
@@ -75,8 +113,8 @@ function toRecipe(r) {
     serves: r.serves ?? 2,
     wantToCook: r.want_to_cook,
     soon: r.soon ?? void 0,
-    ingredients: [...r.recipe_ingredients].sort((a, b) => a.position - b.position).map((i) => ({ text: i.text, itemId: i.item_id ?? "", need: i.need, buy: i.buy, partial: i.partial || void 0, optional: i.optional || void 0, uses: i.uses ?? void 0 })),
-    method: r.method,
+    ingredients: [...r.recipe_ingredients].sort((a, b) => a.position - b.position).map((i) => ({ text: i.text, itemId: i.item_id ?? "", need: i.need, buy: i.buy, partial: i.partial || void 0, optional: i.optional || void 0, uses: i.uses ?? void 0, group: groupName(i.group_name) })),
+    ...readMethod(r.method),
     prep: r.prep ?? void 0,
     cook: r.cook ?? void 0,
     tags: r.tags,
@@ -138,6 +176,7 @@ function groupsFor(r, before) {
   const used = /* @__PURE__ */ new Set();
   let last = null;
   return r.ingredients.map((g) => {
+    if (g.group !== void 0) return last = groupName(g.group);
     const k = old.findIndex((o, n) => !used.has(n) && o.text === g.text);
     if (k >= 0) {
       used.add(k);
@@ -156,7 +195,7 @@ function recipeRows(recipes, before, items) {
     prep: r.prep ?? null,
     cook: r.cook ?? null,
     source: r.source ?? null,
-    method: r.method,
+    method: methodLines(r),
     tags: r.tags ?? [],
     meal: r.meal ?? null,
     want_to_cook: r.wantToCook,
@@ -618,7 +657,10 @@ function ingredientLine(row) {
   const linked = row.item ? ` \u2192 ${row.item.name} [id: ${row.item.id}], have ${haveText(row.item)}` : "";
   const missing = row.missing > 1 ? ` (${row.missing} short)` : "";
   const optional = row.ing.optional ? " \xB7 optional: the recipe works without it, so it doesn't count as missing" : "";
-  return `${row.text}${linked} \xB7 ${statusText[row.status]}${missing}${optional}`;
+  const { need, buy, partial, uses } = row.ing;
+  const kept = [partial && "partial", need > 1 && `need: ${need}`, buy > 1 && `buy: ${buy}`, uses && `uses: ${uses}`].filter(Boolean);
+  const settings = kept.length ? ` [${kept.join(", ")}]` : "";
+  return `${row.text}${settings}${linked} \xB7 ${statusText[row.status]}${missing}${optional}`;
 }
 
 // prototypes/claude-connection/src/tools.ts
@@ -823,7 +865,9 @@ var ingredientSchema = {
     need: { type: "number", description: "Counted items: how many the recipe uses at its servings. Default 1." },
     buy: { type: "number", description: "How many to put on the list when short. Default 1." },
     partial: { type: "boolean", description: "Uses part of a unit (a clove of garlic, some milk): any stock will do." },
-    optional: { type: "boolean", description: 'The recipe works without it. Set it when the wording says so ("1 tomato, optional", "(optional)").' }
+    optional: { type: "boolean", description: 'The recipe works without it. Set it when the wording says so ("1 tomato, optional", "(optional)").' },
+    group: { type: "string", description: 'The subheading it sits under, when the recipe has parts: "Sauce". Give it on every line under that subheading, and keep it out of text. Once one line has a group, a line without one has none.' },
+    uses: { type: "number", description: "Bulk items with a pack size: how much the recipe uses, in the pack's g or ml." }
   },
   required: ["text"]
 };
@@ -832,30 +876,63 @@ var recipeFields = {
   minutes: { type: "number", description: "Total time. Leave out if the recipe doesn't say." },
   prep: { type: "number" },
   cook: { type: "number" },
-  method: { type: "array", items: { type: "string" }, description: "One step per entry, without numbers." },
+  method: { type: "array", items: { type: "string" }, description: `One step per entry, without numbers. When the recipe has parts, an entry starting with # is a subheading for the steps after it ("# Sauce"); it isn't a step.` },
   tags: { type: "array", items: { type: "string" } },
   meal: { type: "string", enum: ["Breakfast", "Lunch", "Dinner", "Baking"] },
   source: { type: "string", description: "Where it came from: a link, a book, a person." },
   notes: { type: "string" }
 };
-function buildIngredients(data, input, _now) {
+function buildIngredients(data, input, _now, before = []) {
   if (!Array.isArray(input) || !input.length) throw new ToolError("A recipe needs its ingredients.");
   const created = [];
   const linked = [];
   const unlinked = [];
   const all = () => ({ ...data.items, ...Object.fromEntries(created.map((i) => [i.id, i])) });
+  const left = [...before];
+  const keep = (text) => {
+    const k = left.findIndex((g) => g.text === text);
+    return k >= 0 ? left.splice(k, 1)[0] : void 0;
+  };
+  const grouped = input.some((g) => typeof g?.group === "string");
   const ingredients = input.map((raw) => {
     const g = raw ?? {};
     const text = str(g.text);
     if (!text) throw new ToolError("Every ingredient needs its text.");
+    const was = keep(text);
+    const ref = g.item === void 0 ? was?.itemId : str(g.item);
     let itemId = "";
-    if (str(g.item)) {
-      itemId = findItem(all(), g.item).id;
+    if (ref) {
+      itemId = findItem(all(), ref).id;
       linked.push(`${text} \u2192 ${all()[itemId].name}`);
     } else unlinked.push(text);
-    return { text, itemId, need: Math.max(1, num(g.need) ?? 1), buy: Math.max(1, num(g.buy) ?? 1), partial: g.partial === true || void 0, optional: g.optional === true || void 0 };
+    return {
+      text,
+      itemId,
+      need: Math.max(1, num(g.need) ?? was?.need ?? 1),
+      buy: Math.max(1, num(g.buy) ?? was?.buy ?? 1),
+      partial: (typeof g.partial === "boolean" ? g.partial : was?.partial) || void 0,
+      optional: (typeof g.optional === "boolean" ? g.optional : was?.optional) || void 0,
+      uses: num(g.uses) ?? was?.uses,
+      group: grouped ? groupName(str(g.group)) : void 0
+    };
   });
   return { ingredients, created, linked, unlinked };
+}
+function withSubheadings(ingredients, input) {
+  if (!Array.isArray(input)) throw new ToolError("ingredient_subheadings is a list. An empty one takes them all off.");
+  const starts = /* @__PURE__ */ new Map();
+  let from = 0;
+  for (const raw of input) {
+    const { heading, first } = raw ?? {};
+    const name = groupName(str(heading));
+    if (!name) throw new ToolError("Every subheading needs its heading.");
+    const k = ingredients.findIndex((g, n) => n >= from && g.text === str(first));
+    if (k < 0) throw new ToolError(`Can't put ${name} above "${str(first) ?? ""}": no ingredient has that wording${from ? " after the subheading before it" : ""}. Give first exactly as the recipe words it, and the subheadings in the recipe's order.`);
+    starts.set(k, name);
+    from = k + 1;
+  }
+  let group = null;
+  return ingredients.map((g, k) => ({ ...g, group: group = starts.get(k) ?? group }));
 }
 function newItem(data, n, items, now) {
   const name = cap(str(n.name));
@@ -884,6 +961,11 @@ function newItem(data, n, items, now) {
     editedAt: now.toISOString()
   });
 }
+function methodFrom(given, base) {
+  if (!given) return { method: base.method ?? [], methodGroups: base.methodGroups };
+  const read = readMethod(given);
+  return { method: read.method, methodGroups: read.methodGroups };
+}
 function recipeFrom(args, base) {
   const prep = num(args.prep) ?? base.prep;
   const cook = num(args.cook) ?? base.cook;
@@ -894,7 +976,7 @@ function recipeFrom(args, base) {
     serves: Math.max(1, num(args.serves) ?? base.serves ?? 2),
     wantToCook: typeof args.want_to_cook === "boolean" ? args.want_to_cook : base.wantToCook ?? false,
     soon: base.soon,
-    method: strs(args.method) ?? base.method ?? [],
+    ...methodFrom(strs(args.method), base),
     prep,
     cook,
     tags: strs(args.tags) ?? base.tags ?? [],
@@ -1034,7 +1116,7 @@ ${list.map(({ recipe }) => recipeLine(recipe, data.items)).join("\n")}`;
   {
     name: "get_recipe",
     title: "Get a recipe",
-    description: "One recipe in full: each ingredient against stock, the method and notes. Give serves to scale it.",
+    description: "One recipe in full: each ingredient against stock, the method and notes. Lines starting with # are subheadings. Brackets after an ingredient are its settings, as save_recipe takes them, at the recipe's own servings. Give serves to scale it.",
     inputSchema: { type: "object", properties: { recipe: recipeRef, serves: { type: "number" } }, required: ["recipe"] },
     annotations: { readOnlyHint: true },
     async run(args, { data }) {
@@ -1045,9 +1127,9 @@ ${list.map(({ recipe }) => recipeLine(recipe, data.items)).join("\n")}`;
         `${r.name} [id: ${r.id}] \xB7 serves ${serves}${serves !== r.serves ? ` (scaled from ${r.serves})` : ""} \xB7 ${r.minutes > 0 ? `${r.minutes} min` : "no time given"}`,
         info.canCook ? "Can cook now." : `Short of ${info.short.length}.`,
         "Ingredients:",
-        ...info.rows.map((row) => `- ${ingredientLine(row)}`)
+        ...byHeading(info.rows, (row) => row.ing.group).flatMap((p) => [...p.heading ? [`# ${p.heading}`] : [], ...p.rows.map((row) => `- ${ingredientLine(row)}`)])
       ];
-      if (r.method.length) out.push("Method:", ...r.method.map((m, n) => `${n + 1}. ${m}`));
+      if (r.method.length) out.push("Method:", ...byHeading(r.method.map((m, n) => `${n + 1}. ${m}`), (_, n) => r.methodGroups?.[n]).flatMap((p) => [...p.heading ? [`# ${p.heading}`] : [], ...p.rows]));
       if (r.notes) out.push(`Notes: ${r.notes}`);
       if (r.source) out.push(`Source: ${r.source}`);
       if (r.tags?.length || r.meal) out.push(`Tags: ${[...r.tags ?? [], ...r.meal ? [r.meal] : []].join(", ")}`);
@@ -1726,12 +1808,29 @@ Shopping list: ${lower(totalText(total))}`;
   {
     name: "update_recipe",
     title: "Change a recipe",
-    description: "Changes a saved recipe. Giving ingredients replaces the whole list (same format as save_recipe). An edit: ask the user first, then call with confirmed: true.",
+    description: `Changes a saved recipe. Giving ingredients replaces the whole list, and giving method replaces every step, subheadings included (same format as save_recipe). An ingredient whose text is unchanged keeps any setting you leave out; give item "" to unlink it, or false to clear partial or optional. When you reword a line, send its settings again (get_recipe shows them in brackets). To add, rename, move or remove only the ingredients' subheadings, use ingredient_subheadings instead. An edit: ask the user first, then call with confirmed: true.`,
     inputSchema: {
       type: "object",
       properties: {
         recipe: recipeRef,
-        changes: { type: "object", properties: { name: { type: "string" }, ...recipeFields, want_to_cook: { type: "boolean" }, ingredients: { type: "array", items: ingredientSchema } } },
+        changes: { type: "object", properties: {
+          name: { type: "string" },
+          ...recipeFields,
+          want_to_cook: { type: "boolean" },
+          ingredients: { type: "array", items: ingredientSchema },
+          ingredient_subheadings: {
+            type: "array",
+            description: "All the subheadings the ingredients should have, in the recipe's order. The ingredients themselves don't change. An empty list takes them all off.",
+            items: {
+              type: "object",
+              properties: {
+                heading: { type: "string", description: '"Sauce"' },
+                first: { type: "string", description: "The text of the first ingredient under it, exactly as the recipe has it, at the recipe's own servings." }
+              },
+              required: ["heading", "first"]
+            }
+          }
+        } },
         confirmed
       },
       required: ["recipe", "changes", "confirmed"]
@@ -1744,14 +1843,16 @@ Shopping list: ${lower(totalText(total))}`;
       const name = str(c.name) ?? r.name;
       const clash = ctx.data.recipes.find((x) => x.id !== r.id && x.name.toLowerCase() === name.toLowerCase());
       if (clash) throw new ToolError(`There's already a recipe called ${clash.name}.`);
-      const built = c.ingredients !== void 0 ? buildIngredients(ctx.data, c.ingredients, ctx.now()) : null;
-      const next = { ...r, ...recipeFrom(c, r), id: r.id, name, ingredients: built?.ingredients ?? r.ingredients, editedAt: ctx.now().toISOString() };
+      const built = c.ingredients !== void 0 ? buildIngredients(ctx.data, c.ingredients, ctx.now(), r.ingredients) : null;
+      const lines = built?.ingredients ?? r.ingredients;
+      const ingredients = c.ingredient_subheadings !== void 0 ? withSubheadings(lines, c.ingredient_subheadings) : lines;
+      const next = { ...r, ...recipeFrom(c, r), id: r.id, name, ingredients, editedAt: ctx.now().toISOString() };
       const renamed = name !== r.name ? Object.values(ctx.data.items).filter((i) => i.entries?.some((e) => e.source.kind === "recipe" && e.source.recipe === r.name)).map((i) => ({ ...i, entries: i.entries.map((e) => e.source.kind === "recipe" && e.source.recipe === r.name ? { ...e, source: { kind: "recipe", recipe: name } } : e) })) : [];
       await commit(ctx, {
         items: [...built?.created ?? [], ...renamed],
         recipes: [next],
         title: `Changed ${name}`,
-        detail: name !== r.name ? `Renamed from ${r.name}` : built ? "Ingredients" : void 0,
+        detail: name !== r.name ? `Renamed from ${r.name}` : built ? "Ingredients" : c.ingredient_subheadings !== void 0 ? "Subheadings" : void 0,
         recipeId: r.id
       });
       return `Changed ${name}.${built ? `

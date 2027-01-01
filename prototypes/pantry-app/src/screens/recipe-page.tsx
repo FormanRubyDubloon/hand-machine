@@ -16,6 +16,8 @@ import {
 } from "../model"
 import { href, navigate, type RecipesTab } from "../router"
 import { usePantry } from "../state"
+import { byHeading } from "../../../shared/src/subheadings"
+import { MethodSteps, Subheading } from "../recipe-parts"
 import { Eyebrow, ExpiryAlert, Field, Stepper, ZigZag } from "../components"
 import { RecipeNotes } from "../recipe-notes"
 import { RecipeEditor } from "./recipe-edit"
@@ -428,6 +430,16 @@ function GroupHeader({ id, label, count, hint }: { id: string; label: string; co
   )
 }
 
+/** Rows under their subheadings, when the recipe has any. Each group (To buy, In stock, Optional) has its own. */
+function HeadedRows<T extends { row: IngredientRow }>({ rows, labelledBy, inBox, children }: { rows: T[]; labelledBy: string; inBox?: boolean; children: (r: T) => React.ReactNode }) {
+  return byHeading(rows, (r) => r.row.ing.group).map((part, k) => (
+    <React.Fragment key={k}>
+      {part.heading && <Subheading as="h4" id={`${labelledBy}-${k}`} className={inBox ? cn("px-4 pt-4 pb-1", k > 0 && "border-t border-border") : "pt-5 pb-1"}>{part.heading}</Subheading>}
+      <ul aria-labelledby={part.heading ? `${labelledBy} ${labelledBy}-${k}` : labelledBy} className="flex flex-col">{part.rows.map(children)}</ul>
+    </React.Fragment>
+  ))
+}
+
 // ---------- ingredients column ----------
 
 function Ingredients({ recipe, tab, serves, setServes }: { recipe: Recipe; tab: RecipesTab; serves: number; setServes: (n: number) => void }) {
@@ -520,7 +532,7 @@ function Ingredients({ recipe, tab, serves, setServes }: { recipe: Recipe; tab: 
                   {!toAdd.length ? "All added" : buyListed === 0 ? "Add all" : `Add the other ${toAdd.length}`}
                 </Button>
               </div>
-              <ul aria-labelledby="to-buy" className="flex flex-col border-t border-primary">{buy.map(row)}</ul>
+              <div className="border-t border-primary"><HeadedRows rows={buy} labelledBy="to-buy" inBox>{row}</HeadedRows></div>
             </div>
           ) : (
             <div className="rounded-(--radius) bg-muted px-4 py-4 text-sm">Nothing to buy. You have everything this recipe needs.</div>
@@ -528,13 +540,13 @@ function Ingredients({ recipe, tab, serves, setServes }: { recipe: Recipe; tab: 
 
           <div className="flex flex-col">
             <GroupHeader id="in-stock" label="In stock" count={stock.length} hint="Add any of these if you want a spare" />
-            <ul aria-labelledby="in-stock" className="flex flex-col">{stock.map(row)}</ul>
+            <HeadedRows rows={stock} labelledBy="in-stock">{row}</HeadedRows>
           </div>
 
           {optional.length > 0 && (
             <div className="flex flex-col">
               <GroupHeader id="optional" label="Optional" count={optional.length} hint="The recipe works without these" />
-              <ul aria-labelledby="optional" className="flex flex-col">{optional.map(row)}</ul>
+              <HeadedRows rows={optional} labelledBy="optional">{row}</HeadedRows>
             </div>
           )}
 
@@ -614,14 +626,7 @@ function Method({ recipe }: { recipe: Recipe }) {
   return (
     <section aria-labelledby="method-heading" className="flex min-w-0 flex-col gap-3">
       <h2 id="method-heading"><Eyebrow className="text-foreground">Method</Eyebrow></h2>
-      <ol className="flex flex-col gap-4">
-        {recipe.method.map((step, k) => (
-          <li key={k} className="flex gap-4">
-            <span className="flex size-7 shrink-0 items-center justify-center border border-primary text-xs font-semibold">{k + 1}</span>
-            <span className="type-lead text-[15px] leading-relaxed">{step}</span>
-          </li>
-        ))}
-      </ol>
+      <MethodSteps recipe={recipe} as="h3" />
       <RecipeNotes notes={recipe.notes} />
     </section>
   )

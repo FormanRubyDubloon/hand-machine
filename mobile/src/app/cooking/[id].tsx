@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { recipeInfo } from "../../../../prototypes/pantry-app/src/model"
 import { useStore } from "../../data/store"
 import { ingredientsForStep } from "../../logic/steps"
-import { Button, Press } from "../../ui/kit"
+import { Button, Press, Subheading } from "../../ui/kit"
 import { StepTimers, TimerStrip } from "../../ui/timers"
 import { font, useColours } from "../../ui/theme"
 
@@ -32,8 +32,10 @@ export default function Cooking() {
   const big = step.length < 90
   // The recipe's ingredients at the servings chosen on the recipe page, then the ones this step names.
   const factor = recipe && serves ? Number(serves) / (recipe.serves || 1) : 1
-  const rows = recipe ? recipeInfo(recipe, state.items, factor || 1).rows.map((r) => ({ text: r.text, name: r.item?.name, otherNames: r.item?.otherNames })) : []
-  const uses = recipe?.method.length ? ingredientsForStep(step, rows) : []
+  const rows = recipe ? recipeInfo(recipe, state.items, factor || 1).rows.map((r) => ({ text: r.text, name: r.item?.name, otherNames: r.item?.otherNames, group: r.ing.group, itemId: r.item?.id })) : []
+  // Which part of the recipe the step is in ("Sauce"). It isn't a step, so the count and timers leave it out.
+  const part = recipe?.method.length ? recipe.methodGroups?.[n] : undefined
+  const uses = recipe?.method.length ? ingredientsForStep(step, rows, part) : []
 
   return (
     <View style={{ flex: 1, backgroundColor: focus.bg, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16, paddingHorizontal: 20 }}>
@@ -50,6 +52,7 @@ export default function Cooking() {
         <TimerStrip dark except={(t) => t.recipeId === id && t.step === n} />
       </View>
       <View style={{ flex: 1, justifyContent: "center", gap: 20 }}>
+        {!!part && <Subheading colour={focus.gold} style={{ fontSize: 22, lineHeight: 28, marginBottom: -8 }}>{part}</Subheading>}
         <Text accessibilityLiveRegion="polite" style={{ fontFamily: font.medium, fontSize: big ? 32 : 26, lineHeight: big ? 42 : 34, color: focus.ink }}>{step}</Text>
         {recipe && recipe.method.length > 0 && <StepTimers dark recipe={recipe} step={n} text={step} />}
       </View>

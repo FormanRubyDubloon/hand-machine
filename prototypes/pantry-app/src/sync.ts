@@ -265,8 +265,8 @@ export function recipeFingerprint(r: Recipe | undefined): string {
   if (!r) return ""
   return JSON.stringify([
     r.name, r.minutes || 0, r.serves, !!r.wantToCook, r.soon ?? "",
-    r.ingredients.map((g) => [g.text, g.itemId || "", g.need, g.buy, !!g.partial, g.uses ?? null]),
-    r.method, r.prep ?? null, r.cook ?? null, r.tags ?? [], r.meal ?? null, r.source ?? "", r.notes ?? "",
+    r.ingredients.map((g) => [g.text, g.itemId || "", g.need, g.buy, !!g.partial, g.uses ?? null, g.group ?? null]),
+    r.method, r.methodGroups ?? [], r.prep ?? null, r.cook ?? null, r.tags ?? [], r.meal ?? null, r.source ?? "", r.notes ?? "",
     iso(r.lastCooked), r.addedBy ?? "you", iso(r.addedAt),
   ])
 }

@@ -15,6 +15,7 @@ import {
   aisleKey, aisleLabel, aisleTitle, compareAisles, DEFAULT_AISLES, itemAisle, storeAisles, tagsOf, withAisle, withTags, type AisleValue,
 } from "../../pantry-app/src/model"
 import { unitPair } from "../../shared/src/rows"
+import { byHeading, groupName, readMethod } from "../../shared/src/subheadings"
 import type { Location, SharedIngredient, SharedItem, SharedRecipe, SharedStore } from "../../shared/src/pantry"
 import type { Backend, HistoryRow, PantryData } from "./backend"
 import { dateWithDays, ingredientLine, itemLine, recipeLine, tagNames } from "./text"
@@ -300,6 +301,8 @@ const ingredientSchema = {
     buy: { type: "number", description: "How many to put on the list when short. Default 1." },
     partial: { type: "boolean", description: "Uses part of a unit (a clove of garlic, some milk): any stock will do." },
     optional: { type: "boolean", description: "The recipe works without it. Set it when the wording says so (\"1 tomato, optional\", \"(optional)\")." },
+    group: { type: "string", description: "The subheading it sits under, when the recipe has parts: \"Sauce\". Give it on every line under that subheading, and keep it out of text. Once one line has a group, a line without one has none." },
+    uses: { type: "number", description: "Bulk items with a pack size: how much the recipe uses, in the pack's g or ml." },
   },
   required: ["text"],
 }
@@ -308,7 +311,7 @@ const recipeFields = {
   minutes: { type: "number", description: "Total time. Leave out if the recipe doesn't say." },
   prep: { type: "number" },
   cook: { type: "number" },
-  method: { type: "array", items: { type: "string" }, description: "One step per entry, without numbers." },
+  method: { type: "array", items: { type: "string" }, description: "One step per entry, without numbers. When the recipe has parts, an entry starting with # is a subheading for the steps after it (\"# Sauce\"); it isn't a step." },
   tags: { type: "array", items: { type: "string" } },
   meal: { type: "string", enum: ["Breakfast", "Lunch", "Dinner", "Baking"] },
   source: { type: "string", description: "Where it came from: a link, a book, a person." },
@@ -324,24 +327,62 @@ type NewItems = { created: SharedItem[]; linked: string[]; unlinked: string[] }
  * it becomes a pantry item only when the user puts it on the shopping list (the pantry app asks for its
  * location and tags then).
  */
-function buildIngredients(data: PantryData, input: unknown, _now: Date): { ingredients: SharedIngredient[] } & NewItems {
+function buildIngredients(data: PantryData, input: unknown, _now: Date, before: SharedIngredient[] = []): { ingredients: SharedIngredient[] } & NewItems {
   if (!Array.isArray(input) || !input.length) throw new ToolError("A recipe needs its ingredients.")
   const created: SharedItem[] = []
   const linked: string[] = []
   const unlinked: string[] = []
   const all = (): Items => ({ ...data.items, ...Object.fromEntries(created.map((i) => [i.id, i])) })
+  // A line whose wording hasn't changed keeps what Claude left out (link, part-used, how many), so changing one line
+  // can't quietly reset the others.
+  const left = [...before]
+  const keep = (text: string) => {
+    const k = left.findIndex((g) => g.text === text)
+    return k >= 0 ? left.splice(k, 1)[0] : undefined
+  }
+  // With a subheading on any line, a line without one has none. With none at all, a save keeps what the recipe had.
+  const grouped = input.some((g) => typeof (g as Json)?.group === "string")
   const ingredients = input.map((raw): SharedIngredient => {
     const g = (raw ?? {}) as Json
     const text = str(g.text)
     if (!text) throw new ToolError("Every ingredient needs its text.")
+    const was = keep(text)
+    const ref = g.item === undefined ? was?.itemId : str(g.item)
     let itemId = ""
-    if (str(g.item)) {
-      itemId = findItem(all(), g.item).id
+    if (ref) {
+      itemId = findItem(all(), ref).id
       linked.push(`${text} → ${all()[itemId].name}`)
     } else unlinked.push(text)
-    return { text, itemId, need: Math.max(1, num(g.need) ?? 1), buy: Math.max(1, num(g.buy) ?? 1), partial: g.partial === true || undefined, optional: g.optional === true || undefined }
+    return {
+      text, itemId,
+      need: Math.max(1, num(g.need) ?? was?.need ?? 1),
+      buy: Math.max(1, num(g.buy) ?? was?.buy ?? 1),
+      partial: (typeof g.partial === "boolean" ? g.partial : was?.partial) || undefined,
+      optional: (typeof g.optional === "boolean" ? g.optional : was?.optional) || undefined,
+      uses: num(g.uses) ?? was?.uses,
+      group: grouped ? groupName(str(g.group)) : undefined,
+    }
   })
   return { ingredients, created, linked, unlinked }
+}
+
+/** Puts these subheadings over the ingredients, in place of the ones there, and changes nothing else. */
+function withSubheadings(ingredients: SharedIngredient[], input: unknown): SharedIngredient[] {
+  if (!Array.isArray(input)) throw new ToolError("ingredient_subheadings is a list. An empty one takes them all off.")
+  const starts = new Map<number, string>()
+  let from = 0
+  for (const raw of input) {
+    const { heading, first } = (raw ?? {}) as Json
+    const name = groupName(str(heading))
+    if (!name) throw new ToolError("Every subheading needs its heading.")
+    // Looked for after the last one, so wording that's in the recipe twice finds the right line.
+    const k = ingredients.findIndex((g, n) => n >= from && g.text === str(first))
+    if (k < 0) throw new ToolError(`Can't put ${name} above "${str(first) ?? ""}": no ingredient has that wording${from ? " after the subheading before it" : ""}. Give first exactly as the recipe words it, and the subheadings in the recipe's order.`)
+    starts.set(k, name)
+    from = k + 1
+  }
+  let group: string | null = null
+  return ingredients.map((g, k) => ({ ...g, group: (group = starts.get(k) ?? group) }))
 }
 
 function newItem(data: PantryData, n: Json, items: Items, now: Date): SharedItem {
@@ -372,6 +413,13 @@ function newItem(data: PantryData, n: Json, items: Items, now: Date): SharedItem
   })
 }
 
+/** The method Claude gave, with its subheadings, or the one the recipe had. */
+function methodFrom(given: string[] | undefined, base: Partial<SharedRecipe>) {
+  if (!given) return { method: base.method ?? [], methodGroups: base.methodGroups }
+  const read = readMethod(given)
+  return { method: read.method, methodGroups: read.methodGroups }
+}
+
 function recipeFrom(args: Json, base: Partial<SharedRecipe>): Omit<SharedRecipe, "id" | "name" | "ingredients"> {
   const prep = num(args.prep) ?? base.prep
   const cook = num(args.cook) ?? base.cook
@@ -382,7 +430,7 @@ function recipeFrom(args: Json, base: Partial<SharedRecipe>): Omit<SharedRecipe,
     serves: Math.max(1, num(args.serves) ?? base.serves ?? 2),
     wantToCook: typeof args.want_to_cook === "boolean" ? args.want_to_cook : base.wantToCook ?? false,
     soon: base.soon,
-    method: strs(args.method) ?? base.method ?? [],
+    ...methodFrom(strs(args.method), base),
     prep,
     cook,
     tags: strs(args.tags) ?? base.tags ?? [],
@@ -546,7 +594,7 @@ export const tools: Tool[] = [
   {
     name: "get_recipe",
     title: "Get a recipe",
-    description: "One recipe in full: each ingredient against stock, the method and notes. Give serves to scale it.",
+    description: "One recipe in full: each ingredient against stock, the method and notes. Lines starting with # are subheadings. Brackets after an ingredient are its settings, as save_recipe takes them, at the recipe's own servings. Give serves to scale it.",
     inputSchema: { type: "object", properties: { recipe: recipeRef, serves: { type: "number" } }, required: ["recipe"] },
     annotations: { readOnlyHint: true },
     async run(args, { data }) {
@@ -557,9 +605,9 @@ export const tools: Tool[] = [
         `${r.name} [id: ${r.id}] · serves ${serves}${serves !== r.serves ? ` (scaled from ${r.serves})` : ""} · ${r.minutes > 0 ? `${r.minutes} min` : "no time given"}`,
         info.canCook ? "Can cook now." : `Short of ${info.short.length}.`,
         "Ingredients:",
-        ...info.rows.map((row) => `- ${ingredientLine(row)}`),
+        ...byHeading(info.rows, (row) => row.ing.group).flatMap((p) => [...(p.heading ? [`# ${p.heading}`] : []), ...p.rows.map((row) => `- ${ingredientLine(row)}`)]),
       ]
-      if (r.method.length) out.push("Method:", ...r.method.map((m, n) => `${n + 1}. ${m}`))
+      if (r.method.length) out.push("Method:", ...byHeading(r.method.map((m, n) => `${n + 1}. ${m}`), (_, n) => r.methodGroups?.[n]).flatMap((p) => [...(p.heading ? [`# ${p.heading}`] : []), ...p.rows]))
       if (r.notes) out.push(`Notes: ${r.notes}`)
       if (r.source) out.push(`Source: ${r.source}`)
       if (r.tags?.length || r.meal) out.push(`Tags: ${[...(r.tags ?? []), ...(r.meal ? [r.meal] : [])].join(", ")}`)
@@ -1218,12 +1266,25 @@ export const tools: Tool[] = [
   {
     name: "update_recipe",
     title: "Change a recipe",
-    description: "Changes a saved recipe. Giving ingredients replaces the whole list (same format as save_recipe). An edit: ask the user first, then call with confirmed: true.",
+    description: "Changes a saved recipe. Giving ingredients replaces the whole list, and giving method replaces every step, subheadings included (same format as save_recipe). An ingredient whose text is unchanged keeps any setting you leave out; give item \"\" to unlink it, or false to clear partial or optional. When you reword a line, send its settings again (get_recipe shows them in brackets). To add, rename, move or remove only the ingredients' subheadings, use ingredient_subheadings instead. An edit: ask the user first, then call with confirmed: true.",
     inputSchema: {
       type: "object",
       properties: {
         recipe: recipeRef,
-        changes: { type: "object", properties: { name: { type: "string" }, ...recipeFields, want_to_cook: { type: "boolean" }, ingredients: { type: "array", items: ingredientSchema } } },
+        changes: { type: "object", properties: { name: { type: "string" }, ...recipeFields, want_to_cook: { type: "boolean" }, ingredients: { type: "array", items: ingredientSchema },
+          ingredient_subheadings: {
+            type: "array",
+            description: "All the subheadings the ingredients should have, in the recipe's order. The ingredients themselves don't change. An empty list takes them all off.",
+            items: {
+              type: "object",
+              properties: {
+                heading: { type: "string", description: "\"Sauce\"" },
+                first: { type: "string", description: "The text of the first ingredient under it, exactly as the recipe has it, at the recipe's own servings." },
+              },
+              required: ["heading", "first"],
+            },
+          },
+        } },
         confirmed,
       },
       required: ["recipe", "changes", "confirmed"],
@@ -1236,8 +1297,10 @@ export const tools: Tool[] = [
       const name = str(c.name) ?? r.name
       const clash = ctx.data.recipes.find((x) => x.id !== r.id && x.name.toLowerCase() === name.toLowerCase())
       if (clash) throw new ToolError(`There's already a recipe called ${clash.name}.`)
-      const built = c.ingredients !== undefined ? buildIngredients(ctx.data, c.ingredients, ctx.now()) : null
-      const next: SharedRecipe = { ...r, ...recipeFrom(c, r), id: r.id, name, ingredients: built?.ingredients ?? r.ingredients, editedAt: ctx.now().toISOString() }
+      const built = c.ingredients !== undefined ? buildIngredients(ctx.data, c.ingredients, ctx.now(), r.ingredients) : null
+      const lines = built?.ingredients ?? r.ingredients
+      const ingredients = c.ingredient_subheadings !== undefined ? withSubheadings(lines, c.ingredient_subheadings) : lines
+      const next: SharedRecipe = { ...r, ...recipeFrom(c, r), id: r.id, name, ingredients, editedAt: ctx.now().toISOString() }
       // A renamed recipe's list entries follow it.
       const renamed = name !== r.name
         ? Object.values(ctx.data.items).filter((i) => i.entries?.some((e) => e.source.kind === "recipe" && e.source.recipe === r.name))
@@ -1247,7 +1310,7 @@ export const tools: Tool[] = [
         items: [...(built?.created ?? []), ...renamed],
         recipes: [next],
         title: `Changed ${name}`,
-        detail: name !== r.name ? `Renamed from ${r.name}` : built ? "Ingredients" : undefined,
+        detail: name !== r.name ? `Renamed from ${r.name}` : built ? "Ingredients" : c.ingredient_subheadings !== undefined ? "Subheadings" : undefined,
         recipeId: r.id,
       })
       return `Changed ${name}.${built ? `\n${ingredientsReport(built)}` : ""}\n${recipeLine(next, ctx.data.items)}`

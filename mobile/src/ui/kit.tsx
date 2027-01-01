@@ -43,6 +43,12 @@ export function Label({ colour, style, ...p }: TProps) {
   return <Text {...p} style={[{ fontFamily: font.semibold, fontSize: 13, letterSpacing: 1.2, textTransform: "uppercase", color: colour ?? c.muted }, style]} />
 }
 
+/** A part of a recipe ("Meatballs", "Sauce"), in its ingredients and its method. */
+export function Subheading({ colour, style, ...p }: TProps) {
+  const c = useColours()
+  return <Text accessibilityRole="header" {...p} style={[{ fontFamily: font.serif, fontSize: 20, lineHeight: 26, color: colour ?? c.ink }, style]} />
+}
+
 // ---------- pressing ----------
 
 /**

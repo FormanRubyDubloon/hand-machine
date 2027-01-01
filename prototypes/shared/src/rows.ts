@@ -1,6 +1,7 @@
 // Turning Supabase rows into the shapes the apps use (and back). Pure, with no Supabase client, so
 // the Claude connection's server (prototypes/claude-connection) can use the same mapping as the apps.
 import type { ListEntry, ListSource, SharedItem, SharedRecipe } from "./pantry"
+import { groupName, methodLines, readMethod } from "./subheadings"
 
 /** One row of `list_entries`: an entry on the shopping list for an item. */
 export type ListEntryRow = { position: number; kind: ListSource["kind"]; recipe: string | null; qty: number; at: string | null }
@@ -129,6 +130,7 @@ export type RecipeRow = {
   cook: number | null
   source: string | null
   notes: string | null
+  /** The steps, with a "# Sauce" line before the first step under each subheading (./subheadings.ts). */
   method: string[]
   tags: string[]
   meal: SharedRecipe["meal"] | null
@@ -156,8 +158,8 @@ export function toRecipe(r: RecipeRow): SharedRecipe {
     soon: r.soon ?? undefined,
     ingredients: [...r.recipe_ingredients]
       .sort((a, b) => a.position - b.position)
-      .map((i) => ({ text: i.text, itemId: i.item_id ?? "", need: i.need, buy: i.buy, partial: i.partial || undefined, optional: i.optional || undefined, uses: i.uses ?? undefined })),
-    method: r.method,
+      .map((i) => ({ text: i.text, itemId: i.item_id ?? "", need: i.need, buy: i.buy, partial: i.partial || undefined, optional: i.optional || undefined, uses: i.uses ?? undefined, group: groupName(i.group_name) })),
+    ...readMethod(r.method),
     prep: r.prep ?? undefined,
     cook: r.cook ?? undefined,
     tags: r.tags,
@@ -232,14 +234,15 @@ function splitNotes(notes: string | undefined, before: RecipeRow | undefined) {
 }
 
 /**
- * Each line keeps the group it had ("For the pasta"), found by its wording. A new line takes the
- * group of the line above it.
+ * Each line's subheading. A line that doesn't say (saved before the apps knew about subheadings) keeps the one it
+ * had, found by its wording, or takes the one of the line above it.
  */
 function groupsFor(r: SharedRecipe, before: RecipeRow | undefined): (string | null)[] {
   const old = [...(before?.recipe_ingredients ?? [])].sort((a, b) => a.position - b.position)
   const used = new Set<number>()
   let last: string | null = null
   return r.ingredients.map((g) => {
+    if (g.group !== undefined) return (last = groupName(g.group))
     const k = old.findIndex((o, n) => !used.has(n) && o.text === g.text)
     if (k >= 0) {
       used.add(k)
@@ -264,7 +267,7 @@ export function recipeRows(recipes: SharedRecipe[], before: Record<string, Recip
     prep: r.prep ?? null,
     cook: r.cook ?? null,
     source: r.source ?? null,
-    method: r.method,
+    method: methodLines(r),
     tags: r.tags ?? [],
     meal: r.meal ?? null,
     want_to_cook: r.wantToCook,
