@@ -48,7 +48,7 @@ export default function Prices() {
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 20 }} keyboardShouldPersistTaps="handled">
         <Caption style={{ fontSize: 15, paddingBottom: 8 }}>{plural(items.length, "thing")} you got {items.length === 1 ? "has" : "have"} no price. Fill in the ones you know, for one of each.</Caption>
-        {items.map((i) => {
+        {items.map((i, at) => {
           const got = state.shop?.rows[i.id]?.got ?? 0
           return (
             <View key={i.id} style={{ minHeight: 72, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderBottomColor: c.line, paddingVertical: 10 }}>
@@ -57,7 +57,7 @@ export default function Prices() {
                 {got > 0 && <Caption>Got {count(i, got)}{got > 1 && prices[i.id] ? ` · ${money(prices[i.id]! * got)}` : ""}</Caption>}
               </View>
               <View style={{ width: 120 }}>
-                <PriceField label={`Price each for ${i.name.toLowerCase()}, in pounds`} value={text[i.id] ?? ""} onChangeText={(t) => setText((x) => ({ ...x, [i.id]: t }))} />
+                <PriceField autoFocus={at === 0} label={`Price each for ${i.name.toLowerCase()}, in pounds`} value={text[i.id] ?? ""} onChangeText={(t) => setText((x) => ({ ...x, [i.id]: t }))} />
               </View>
             </View>
           )

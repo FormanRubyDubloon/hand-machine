@@ -167,7 +167,7 @@ export function ImportScreen() {
             <div className="grid grid-cols-[minmax(280px,1fr)_2.4fr] gap-8">
               <div className="flex flex-col gap-2">
                 <Eyebrow>Your list</Eyebrow>
-                <Textarea value={text} onChange={(e) => { setText(e.target.value); setEdits({}) }} placeholder={example} className="min-h-56 border border-border p-3 font-mono text-[13px]" aria-label="Your list" />
+                <Textarea autoFocus value={text} onChange={(e) => { setText(e.target.value); setEdits({}) }} placeholder={example} className="min-h-56 border border-border p-3 font-mono text-[13px]" aria-label="Your list" />
                 <span className="text-xs text-muted-foreground">Add amounts, location ("fridge") or a minimum ("keep 2") if you know them.</span>
               </div>
               <div className="flex min-w-0 flex-col gap-2">

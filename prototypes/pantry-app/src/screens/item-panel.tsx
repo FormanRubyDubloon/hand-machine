@@ -600,6 +600,8 @@ function AddPanel({ prefill, seed, oneOff, onSaved, onClose }: { prefill?: strin
             <SmallLabel>Add to pantry</SmallLabel>
             <input
               ref={nameRef}
+              // Adding starts with the name, so you can type straight away. Editing an item opens with no field focused.
+              autoFocus
               aria-label="Item name"
               value={i.name}
               placeholder="Name"
