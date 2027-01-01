@@ -59,7 +59,7 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
       ...p.rows.map((ing) => ({ key: key(), ing })),
     ]),
   )
-  // Only a subheading added here takes the cursor, not the ones the recipe opened with.
+  // Only a row added here takes the cursor, not the ones the recipe opened with.
   const [added, setAdded] = React.useState<number>()
   const [tried, setTried] = React.useState(false)
   const pantry = Object.values(items).filter((i) => !i.oneOff).sort((a, b) => a.name.localeCompare(b.name))
@@ -72,6 +72,11 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
     const k = key()
     setAdded(k)
     insertAt(at, { key: k, heading: "" })
+  }
+  const addIngredient = (at: number) => {
+    const k = key()
+    setAdded(k)
+    insertAt(at, { key: k, ing: newIngredient() })
   }
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
@@ -137,7 +142,7 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
     >
       <div className="flex flex-col gap-7">
         <Field label="Name">
-          <Input value={draft.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={tried && !draft.name.trim()} />
+          <Input autoFocus={!recipe} value={draft.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={tried && !draft.name.trim()} />
         </Field>
         <div className="grid grid-cols-4 gap-5">
           <Field label="Prep (min)">
@@ -231,6 +236,7 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
             <div className={cn("grid items-center gap-3 border-b border-border pb-2", columns)}>
               <Input
                 value={g.text}
+                autoFocus={k === added}
                 placeholder="200 g linguine"
                 aria-label={`Ingredient ${n} wording`}
                 onChange={(e) => setIng(k, { text: e.target.value })}
@@ -272,7 +278,7 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
             </div>
             {/* The end of a part that has another after it: the button at the foot only adds to the last one. */}
             {next && isHeading(next) && (
-              <Button variant="ghost" size="sm" className="self-start px-0" onClick={() => insertAt(at + 1, { key: key(), ing: newIngredient() })}>
+              <Button variant="ghost" size="sm" className="self-start px-0" onClick={() => addIngredient(at + 1)}>
                 <PlusIcon />
                 Add ingredient here
               </Button>
@@ -284,7 +290,7 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
           </SortableContext>
           </DndContext>
           <div className="flex gap-3">
-            <Button variant="outline" size="sm" onClick={() => insertAt(lines.length, { key: key(), ing: newIngredient() })}>
+            <Button variant="outline" size="sm" onClick={() => addIngredient(lines.length)}>
               <PlusIcon />
               Add ingredient
             </Button>

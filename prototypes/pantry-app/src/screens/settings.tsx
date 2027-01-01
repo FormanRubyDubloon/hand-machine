@@ -57,6 +57,14 @@ function StoresAndAisles({ initialStore }: { initialStore?: string }) {
   const [selectedId, setSelectedId] = React.useState(initialStore ?? db.defaultStoreId)
   const [confirm, setConfirm] = React.useState(false)
   const [newPlace, setNewPlace] = React.useState("")
+  const placeRef = React.useRef<HTMLInputElement>(null)
+  // A store just added opens with its name selected, so typing names it.
+  const [added, setAdded] = React.useState<string>()
+  const addStore = () => {
+    const id = actions.addStore()
+    setAdded(id)
+    setSelectedId(id)
+  }
   const store = db.stores.find((s) => s.id === selectedId) ?? db.stores[0]
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const pantry = Object.values(items).filter((i) => !i.oneOff)
@@ -65,7 +73,7 @@ function StoresAndAisles({ initialStore }: { initialStore?: string }) {
     return (
       <div className="flex flex-col items-start gap-3">
         <p className="text-sm text-muted-foreground">No stores yet. Add the shops you use. Their aisles fill in as you shop with the phone.</p>
-        <Button onClick={() => setSelectedId(actions.addStore())}><PlusIcon />Add store</Button>
+        <Button onClick={addStore}><PlusIcon />Add store</Button>
       </div>
     )
   }
@@ -86,6 +94,8 @@ function StoresAndAisles({ initialStore }: { initialStore?: string }) {
     if (places.some((p) => p.toLowerCase() === name.toLowerCase())) toast(`${store.name} already has ${name}`)
     else save({ places: [...places, name] })
     setNewPlace("")
+    // Ready for the next one.
+    placeRef.current?.focus()
   }
   const setLabel = (a: AisleValue, label: string) => {
     const key = aisleKey(a)
@@ -108,7 +118,7 @@ function StoresAndAisles({ initialStore }: { initialStore?: string }) {
               key={s.id}
               type="button"
               aria-pressed={on}
-              onClick={() => setSelectedId(s.id)}
+              onClick={() => { setSelectedId(s.id); setAdded(undefined) }}
               className={cn("flex items-center justify-between gap-3 border px-4 py-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50", on ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted")}
             >
               <span className="flex flex-col">
@@ -119,7 +129,7 @@ function StoresAndAisles({ initialStore }: { initialStore?: string }) {
             </button>
           )
         })}
-        <Button variant="outline" className="mt-2 border-primary" onClick={() => setSelectedId(actions.addStore())}>
+        <Button variant="outline" className="mt-2 border-primary" onClick={addStore}>
           <PlusIcon />
           Add store
         </Button>
@@ -128,7 +138,7 @@ function StoresAndAisles({ initialStore }: { initialStore?: string }) {
       <div className="flex min-w-0 flex-col gap-6">
         <div className="grid grid-cols-[1fr_1fr_200px] gap-5">
           <Field label="Store name">
-            <Input key={`${store.id}-name`} defaultValue={store.name} onBlur={(e) => e.target.value.trim() && save({ name: e.target.value.trim() })} />
+            <Input key={`${store.id}-name`} autoFocus={store.id === added} onFocus={(e) => store.id === added && e.currentTarget.select()} defaultValue={store.name} onBlur={(e) => e.target.value.trim() && save({ name: e.target.value.trim() })} />
           </Field>
           <Field label="Where">
             <Input key={`${store.id}-place`} defaultValue={store.place ?? ""} placeholder="e.g. Church Street" onBlur={(e) => save({ place: e.target.value.trim() || undefined })} />
@@ -243,7 +253,7 @@ function StoresAndAisles({ initialStore }: { initialStore?: string }) {
                 </SortableContext>
               </DndContext>
               <form className="flex items-center gap-3 pt-3" onSubmit={(e) => { e.preventDefault(); addPlace() }}>
-                <Input value={newPlace} onChange={(e) => setNewPlace(e.target.value)} placeholder="A place, like Freezer or Tills" className="h-8 max-w-xs" aria-label="New place" />
+                <Input ref={placeRef} value={newPlace} onChange={(e) => setNewPlace(e.target.value)} placeholder="A place, like Freezer or Tills" className="h-8 max-w-xs" aria-label="New place" />
                 <Button type="submit" size="sm" variant="outline" disabled={!newPlace.trim()}><PlusIcon />Add place</Button>
               </form>
               <span className="pt-2 text-xs text-muted-foreground">

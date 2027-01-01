@@ -93,7 +93,7 @@ function SignIn() {
       </div>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (valid && password && !busy) void run(() => signInWithPassword(email.trim(), password)) }}>
         <Field label="Email">
-          <Input type="email" autoComplete="email" value={email} placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
+          <Input type="email" autoFocus autoComplete="email" value={email} placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label="Password">
           <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />

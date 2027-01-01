@@ -88,9 +88,9 @@ export function SignIn() {
                 <h2 className="text-[22px] font-semibold tracking-[0.04em] uppercase">Create account</h2>
                 <p className="text-sm text-muted-foreground">Your own pantry, recipes and shopping list, private to you.</p>
               </div>
-              <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (valid && password.length >= MIN_PASSWORD && !busy) void create() }}>
+              <form key="create" className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (valid && password.length >= MIN_PASSWORD && !busy) void create() }}>
                 <Field label="Email">
-                  <Input type="email" autoComplete="email" value={email} placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
+                  <Input type="email" autoFocus autoComplete="email" value={email} placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
                 </Field>
                 <Field label="Password" hint={`At least ${MIN_PASSWORD} characters.`}>
                   <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -109,9 +109,9 @@ export function SignIn() {
                 <h2 className="text-[22px] font-semibold tracking-[0.04em] uppercase">Sign in</h2>
                 <p className="text-sm text-muted-foreground">One account for the pantry, your phone and Claude.</p>
               </div>
-              <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (valid && password && !busy) void signIn() }}>
+              <form key="signin" className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (valid && password && !busy) void signIn() }}>
                 <Field label="Email">
-                  <Input type="email" autoComplete="email" value={email} placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
+                  <Input type="email" autoFocus autoComplete="email" value={email} placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
                 </Field>
                 <Field label="Password">
                   <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
