@@ -1,15 +1,16 @@
 // History's Spending tab (Isaac, 31 Dec 2026): what was bought in a month, newest first, under a heading for each day.
 // Things from one store within a few hours are one trip, with its total and each thing's price. A purchase can be put
-// right (its store, date, amount, unit and price): that adds a correction to History, and never changes the item. The sums are spending() in insights-model.ts, from the same facts as Insights.
+// right (its store, date, amount, unit and price) or removed (1 Jan 2027): that adds a correction to History, and never
+// changes the item. The sums are spending() in insights-model.ts, from the same facts as Insights.
 import * as React from "react"
-import { ChevronLeftIcon, ChevronRightIcon, PencilIcon } from "lucide-react"
+import { ChevronLeftIcon, ChevronRightIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Eyebrow, EstimateMark, PriceInput, Stepper } from "./components"
 import { useFactRows } from "./insights"
-import { correction, editOf, editTotal, firstSpendMonth, periodStart, spending, type FactRow, type SpendLine, type SpendTrip } from "./insights-model"
+import { correction, editOf, editTotal, firstSpendMonth, periodStart, removal, spending, type FactRow, type SpendLine, type SpendTrip } from "./insights-model"
 import { isToday, money, parsePence, penceText, plural, shortDate, timeText, todayIso, type Corrected, type Item } from "./model"
 import { href } from "./router"
 import { pluralise } from "./screens/item-panel"
@@ -29,14 +30,13 @@ const UNKNOWN = "unknown"
 /** What a purchase is counted in: its own unit if that was put right, or the item's. Undefined counts the thing itself. */
 const unitOf = (unit: Corrected["unit"], item?: Item) => (unit === undefined ? item?.unit : (unit ?? undefined))
 
-/** Edits one purchase, in its place in the list. Nothing is saved until Save. */
-function EditLine({ line, storeId, rows, onClose }: { line: SpendLine; storeId: string | null; rows: FactRow[]; onClose: () => void }) {
+/** Edits one purchase, in its place in the list. Nothing is saved until Save. Remove takes it out straight away, with Undo. */
+function EditLine({ line, name, storeId, rows, onClose }: { line: SpendLine; name: string; storeId: string | null; rows: FactRow[]; onClose: () => void }) {
   const { db, items, actions } = usePantry()
   const was = editOf(line, storeId)
   const [edit, setEdit] = React.useState(was)
   const [price, setPrice] = React.useState(penceText(was.each))
   const item = items[line.itemId]
-  const name = item?.name ?? "A removed item"
   const wasUnit = unitOf(was.unit, item)
   const [unit, setUnit] = React.useState(wasUnit?.[0] ?? "")
   const one = unit.trim().toLowerCase()
@@ -65,6 +65,14 @@ function EditLine({ line, storeId, rows, onClose }: { line: SpendLine; storeId: 
       const id = actions.correctPurchase(correction(line, next, rows, items), name, changes)
       toast(`Changed the ${name} purchase`, { description: changes, action: { label: "Undo", onClick: () => actions.undo(id) } })
     }
+    onClose()
+  }
+
+  const remove = () => {
+    const amount = wasUnit ? `${was.qty} ${wasUnit[was.qty === 1 ? 0 : 1]}` : String(was.qty)
+    const detail = [`${amount} bought`, line.pence ? `${money(line.pence)} off Spending` : "no price", "stock not changed"].join(" · ")
+    const id = actions.removePurchase(removal(line, storeId), name, detail)
+    toast(`Removed the ${name} purchase`, { description: detail, action: { label: "Undo", onClick: () => actions.undo(id) }, duration: 8000 })
     onClose()
   }
 
@@ -115,7 +123,10 @@ function EditLine({ line, storeId, rows, onClose }: { line: SpendLine; storeId: 
             <span className="flex h-9 items-center text-sm tabular-nums">{total === undefined ? "Not counted" : money(total)}</span>
           </div>
         </div>
-        <div className="flex justify-end gap-2">
+        <div className="flex gap-2">
+          <Button type="button" variant="ghost" size="sm" className="mr-auto -ml-2 text-destructive hover:text-destructive" onClick={remove}>
+            <Trash2Icon /> Remove
+          </Button>
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           <Button type="submit" size="sm" disabled={badPrice}>Save</Button>
         </div>
@@ -124,11 +135,14 @@ function EditLine({ line, storeId, rows, onClose }: { line: SpendLine; storeId: 
   )
 }
 
-function Line({ line, storeId, rows }: { line: SpendLine; storeId: string | null; rows: FactRow[] }) {
+type NameOf = (itemId: string) => string
+
+function Line({ line, storeId, rows, nameOf }: { line: SpendLine; nameOf: NameOf; storeId: string | null; rows: FactRow[] }) {
   const { items } = usePantry()
   // "closed" is after an edit: the pencil takes the focus back.
   const [editing, setEditing] = React.useState<"no" | "yes" | "closed">("no")
   const item = items[line.itemId]
+  const name = nameOf(line.itemId)
   const n = Math.abs(line.qty)
   const unit = unitOf(line.unit, item)
   // "2 bags × £1.45". One of something says its unit only when that was put right.
@@ -139,14 +153,14 @@ function Line({ line, storeId, rows }: { line: SpendLine; storeId: string | null
     line.pence && line.unpriced ? without(line.unpriced) : "",
   ].filter(Boolean).join(" · ")
   const noPrice = !line.pence && line.each === undefined
-  if (editing === "yes") return <EditLine line={line} storeId={storeId} rows={rows} onClose={() => setEditing("closed")} />
+  if (editing === "yes") return <EditLine line={line} name={name} storeId={storeId} rows={rows} onClose={() => setEditing("closed")} />
   return (
     <li className="flex items-start gap-2 border-b border-border py-2.5">
       <div className="mr-2 flex min-w-0 flex-1 flex-col gap-0.5">
         {item ? (
-          <a href={href({ name: "home", item: line.itemId })} className="self-start text-[13px] leading-snug font-semibold underline-offset-2 hover:underline">{item.name}</a>
+          <a href={href({ name: "home", item: line.itemId })} className="self-start text-[13px] leading-snug font-semibold underline-offset-2 hover:underline">{name}</a>
         ) : (
-          <span className="text-[13px] leading-snug font-semibold">A removed item</span>
+          <span className="text-[13px] leading-snug font-semibold">{name}</span>
         )}
         {sub && <span className="text-xs text-muted-foreground tabular-nums">{sub}</span>}
       </div>
@@ -160,7 +174,7 @@ function Line({ line, storeId, rows }: { line: SpendLine; storeId: string | null
       )}
       {/* A tick taken back on its own isn't a purchase to put right. */}
       {line.qty > 0 ? (
-        <Button variant="ghost" size="icon-xs" className="-my-1 text-muted-foreground" autoFocus={editing === "closed"} aria-label={`Edit the ${item?.name ?? "removed item"} purchase`} title="Edit" onClick={() => setEditing("yes")}>
+        <Button variant="ghost" size="icon-xs" className="-my-1 text-muted-foreground" autoFocus={editing === "closed"} aria-label={`Edit the ${name} purchase`} title="Edit" onClick={() => setEditing("yes")}>
           <PencilIcon />
         </Button>
       ) : <span className="w-7 shrink-0" />}
@@ -168,7 +182,7 @@ function Line({ line, storeId, rows }: { line: SpendLine; storeId: string | null
   )
 }
 
-function Trip({ trip, rows }: { trip: SpendTrip; rows: FactRow[] }) {
+function Trip({ trip, rows, nameOf }: { trip: SpendTrip; nameOf: NameOf; rows: FactRow[] }) {
   const { db } = usePantry()
   const [all, setAll] = React.useState(false)
   const name = trip.storeId === null ? "Store not known" : (db.stores.find((s) => s.id === trip.storeId)?.name ?? "A removed store")
@@ -187,7 +201,7 @@ function Trip({ trip, rows }: { trip: SpendTrip; rows: FactRow[] }) {
         </span>
       </div>
       <ul className="flex flex-col">
-        {(all ? trip.lines : trip.lines.slice(0, SHOWN)).map((l) => <Line key={`${l.itemId} ${l.unit?.[0] ?? ""}`} line={l} storeId={trip.storeId} rows={rows} />)}
+        {(all ? trip.lines : trip.lines.slice(0, SHOWN)).map((l) => <Line key={`${l.itemId} ${l.unit?.[0] ?? ""}`} line={l} storeId={trip.storeId} rows={rows} nameOf={nameOf} />)}
       </ul>
       {!all && trip.lines.length > SHOWN && (
         <Button variant="link" className="mt-3 h-auto self-start p-0 text-xs normal-case tracking-normal" aria-label={`Show all ${trip.lines.length} from ${name}`} onClick={() => setAll(true)}>
@@ -207,7 +221,7 @@ function dayName(day: string) {
 
 export function Spending() {
   const { items } = usePantry()
-  const { rows, loading, error } = useFactRows()
+  const { rows, loading, error, nameOf } = useFactRows()
   const [back, setBack] = React.useState(0)
   const now = new Date()
   const month = new Date(now.getFullYear(), now.getMonth() - back, 1)
@@ -246,7 +260,7 @@ export function Spending() {
       {s.days.map((d) => (
         <section key={d.day} aria-label={dayName(d.day)} className="flex flex-col gap-5">
           <h3><Eyebrow className="text-[12px] text-foreground">{dayName(d.day)}</Eyebrow></h3>
-          {d.trips.map((t) => <Trip key={`${t.storeId} ${t.at}`} trip={t} rows={rows} />)}
+          {d.trips.map((t) => <Trip key={`${t.storeId} ${t.at}`} trip={t} rows={rows} nameOf={nameOf} />)}
         </section>
       ))}
     </div>

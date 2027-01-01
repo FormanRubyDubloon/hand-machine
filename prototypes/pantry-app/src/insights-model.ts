@@ -1,6 +1,6 @@
 // Insights (27 Nov 2026, claude/insights-plan.md): the sums behind Home's Insights view, from the facts on History
 // entries. Pure (no React, no browser), so it's tested in Node (claude-connection/test/insights.test.ts).
-import { tagsOf, unitWord, type Corrected, type Fact, type Item, type Items, type Who } from "./model"
+import { tagsOf, unitWord, type Corrected, type Fact, type HistoryEntry, type Item, type Items, type Who } from "./model"
 
 /** A History entry, as far as Insights needs it. */
 export type FactRow = { id: string; at: string; who?: Who; undone?: boolean; facts?: Fact[] | null }
@@ -73,6 +73,8 @@ export function factsIn(rows: FactRow[]): (Bought | Other)[] {
     for (const k of keys) replaced.add(k)
     const known = keys.filter((k) => live.has(k))
     if (stale || (known.length > 0 && !known.some((k) => live.get(k)))) continue
+    // Removed by hand, or a pack that was never there: nothing was bought.
+    if (!rest.qty && !rest.pence) continue
     out.push({ ...rest, kind: "bought", at: on, entries: [row.id, ...of] })
   }
   for (const row of rows) for (const fact of (!row.undone && row.facts) || []) {
@@ -82,6 +84,28 @@ export function factsIn(rows: FactRow[]): (Bought | Other)[] {
   }
   return out
 }
+
+/** Items the facts name that aren't in the pantry any more. */
+export function goneItems(rows: FactRow[], items: Items): string[] {
+  const ids = rows.flatMap((r) => (r.facts ?? []).flatMap((f) => (f.kind === "cooked" ? [] : [f.itemId])))
+  return [...new Set(ids)].filter((id) => !items[id])
+}
+
+/**
+ * What deleted items were last called (Isaac, 1 Jan 2027), from the copies History keeps for Undo, so it works for
+ * ones deleted before this was built too. `entries` are newest first. One with no copy is left out.
+ */
+export function lastNames(ids: string[], entries: Pick<HistoryEntry, "undo">[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const id of ids) {
+    const name = entries.find((h) => h.undo?.items?.[id]?.name)?.undo?.items?.[id]?.name
+    if (name) out[id] = name
+  }
+  return out
+}
+
+/** For a deleted item History has no copy of. */
+export const NO_NAME = "A removed item"
 
 const between = (at: string, from: Date, to?: Date) => {
   const t = Date.parse(at)
@@ -344,6 +368,11 @@ export function unbought(rows: FactRow[], items: Items, itemId: string, { count 
   }
   return fact && { fact, pence }
 }
+
+/** Takes a purchase out of Spending and Insights (Isaac, 1 Jan 2027): a correction that says none were bought. */
+export const removal = (line: SpendLine, storeId: string | null): Corrected => ({
+  kind: "corrected", itemId: line.itemId, of: [...new Set(line.entries)], on: line.at, qty: 0, storeId,
+})
 
 const two = (n: number) => String(n).padStart(2, "0")
 /** A time's local day, for a date field. */

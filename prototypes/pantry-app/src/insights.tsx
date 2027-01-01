@@ -2,10 +2,10 @@
 // week, month or year, from the facts on History entries (insights-model.ts). The apps keep only the newest 500
 // History entries, so this reads every entry with facts from Supabase, plus any here not yet synced.
 import * as React from "react"
-import { fetchFacts } from "../../shared/src/pantry-remote"
+import { fetchFacts, fetchUndoCopies } from "../../shared/src/pantry-remote"
 import { cn } from "@/lib/utils"
-import { money, plural } from "./model"
-import { insights, periodStart, previousStart, type FactRow, type Period } from "./insights-model"
+import { money, plural, type HistoryEntry } from "./model"
+import { goneItems, insights, lastNames, NO_NAME, periodStart, previousStart, type FactRow, type Period } from "./insights-model"
 import { usePantry } from "./state"
 import { Eyebrow } from "./components"
 import { navigate } from "./router"
@@ -22,7 +22,7 @@ const pounds = (pence: number) => (Math.abs(pence) >= 10000 ? `£${Math.round(pe
 
 /** Every entry with facts: Supabase's, then this browser's own (newer, perhaps not yet synced) by id. */
 export function useFactRows() {
-  const { db } = usePantry()
+  const { db, items } = usePantry()
   const [remote, setRemote] = React.useState<FactRow[] | null>(null)
   const [error, setError] = React.useState<string>()
   React.useEffect(() => {
@@ -32,11 +32,28 @@ export function useFactRows() {
       .catch((e: Error) => live && setError(e.message))
     return () => { live = false }
   }, [])
-  return React.useMemo(() => {
+  const all = React.useMemo(() => {
     const byId = new Map<string, FactRow>((remote ?? []).map((r) => [r.id, r]))
     for (const h of db.history) if (h.facts?.length) byId.set(h.id, h)
     return { rows: [...byId.values()], loading: remote === null && !error, error }
   }, [remote, db.history, error])
+
+  // Deleted items keep their last name: from this browser's History, or Supabase's for ones too old to be here.
+  const [older, setOlder] = React.useState<Record<string, string>>({})
+  const gone = React.useMemo(() => goneItems(all.rows, items), [all.rows, items])
+  const here = React.useMemo(() => lastNames(gone, db.history), [gone, db.history])
+  const toFind = gone.filter((id) => !here[id]).sort().join("\n")
+  React.useEffect(() => {
+    if (!toFind) return
+    let live = true
+    const ids = toFind.split("\n")
+    fetchUndoCopies(ids)
+      .then((rows) => live && setOlder(lastNames(ids, rows as Pick<HistoryEntry, "undo">[])))
+      .catch(() => {}) // They show as removed items instead.
+    return () => { live = false }
+  }, [toFind])
+  const nameOf = (id: string) => items[id]?.name ?? here[id] ?? older[id] ?? NO_NAME
+  return { ...all, nameOf }
 }
 
 function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
@@ -132,10 +149,9 @@ function WhereItWent({ byTag }: { byTag: { tagId: string | null; pence: number }
 
 export function Insights({ period }: { period: Period }) {
   const { items, db } = usePantry()
-  const { rows, loading, error } = useFactRows()
+  const { rows, loading, error, nameOf } = useFactRows()
   const now = new Date()
   const i = React.useMemo(() => insights(rows, items, period, now), [rows, items, period]) // eslint-disable-line react-hooks/exhaustive-deps
-  const nameOf = (id: string) => items[id]?.name ?? "A removed item"
   const store = (id: string | null) => db.stores.find((s) => s.id === id)?.name
 
   if (loading) return <p className="text-sm text-muted-foreground">Adding it up…</p>

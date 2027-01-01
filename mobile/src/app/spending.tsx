@@ -5,9 +5,9 @@ import { ChevronLeft, ChevronRight } from "lucide-react-native"
 import * as React from "react"
 import { ScrollView, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { firstSpendMonth, periodStart, spending, type SpendLine, type SpendTrip } from "../../../prototypes/pantry-app/src/insights-model"
+import { firstSpendMonth, NO_NAME, periodStart, spending, type SpendLine, type SpendTrip } from "../../../prototypes/pantry-app/src/insights-model"
 import { money, plural, timeText } from "../../../prototypes/pantry-app/src/model"
-import { useSpending } from "../data/spending"
+import { useDeletedNames, useSpending } from "../data/spending"
 import { useStore } from "../data/store"
 import { dayName, exact, storeName } from "../logic/spending"
 import { Caption, IconButton, Label, Press } from "../ui/kit"
@@ -98,6 +98,7 @@ function Trip({ trip }: { trip: SpendTrip }) {
 
 function Line({ line }: { line: SpendLine }) {
   const { state } = useStore()
+  const names = useDeletedNames()
   const c = useColours()
   const item = state.items[line.itemId]
   // Its own unit if that was put right on the web, or the item's.
@@ -111,7 +112,7 @@ function Line({ line }: { line: SpendLine }) {
   return (
     <View accessible style={{ flexDirection: "row", alignItems: "flex-start", gap: 16, borderBottomWidth: 1, borderBottomColor: c.line, paddingVertical: 10 }}>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: c.ink }}>{item?.name ?? "A removed item"}</Text>
+        <Text style={{ fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: c.ink }}>{item?.name ?? names[line.itemId] ?? NO_NAME}</Text>
         {!!sub && <Caption>{sub}</Caption>}
       </View>
       {!line.pence && line.each === undefined ? <Caption style={{ lineHeight: 22 }}>No price</Caption> : <Price pence={line.pence} estimate={line.estimate} />}

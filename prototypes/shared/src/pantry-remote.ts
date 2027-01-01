@@ -268,6 +268,14 @@ export async function fetchFacts(since: string): Promise<{ id: string; at: strin
   }
 }
 
+/** The Undo copies in History entries about these items, newest first, for the names of deleted ones. */
+export async function fetchUndoCopies(itemIds: string[]): Promise<{ undo: unknown }[]> {
+  if (!itemIds.length) return []
+  const { data, error } = await supabase.from("history").select("undo").overlaps("item_ids", itemIds).not("undo", "is", null).order("at", { ascending: false }).limit(1000)
+  if (error) throw new Error(error.message)
+  return data as { undo: unknown }[]
+}
+
 export async function writeHistory(rows: HistoryRow[]) {
   if (!rows.length) return
   const { error } = await supabase.from("history").upsert(rows, { onConflict: "owner_id,id" })
