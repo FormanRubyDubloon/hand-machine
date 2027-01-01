@@ -1,5 +1,5 @@
 // History (moved off Home on 27 Nov 2026, with the new Home design): a side panel opened from the clock in the
-// header, or Home's review bar. Two tabs (Isaac, 31 Dec 2026): Activity (filter by who, Undo and Revert for today's
+// header. Two tabs (Isaac, 31 Dec 2026): Activity (filter by who, Undo and Revert for today's
 // changes, and when the phone last synced) and Spending (spending.tsx).
 import * as React from "react"
 import { SmartphoneIcon } from "lucide-react"
@@ -13,7 +13,7 @@ import { HistoryRow, SidePanel, type HistoryLinks } from "./components"
 import { Spending } from "./spending"
 
 const OPEN = "collca:history"
-/** Opens the History panel from anywhere (the header's clock, Home's review bar). */
+/** Opens the History panel from anywhere (the header's clock). */
 export const openHistory = () => window.dispatchEvent(new Event(OPEN))
 
 const MAX_ITEM_LINKS = 4

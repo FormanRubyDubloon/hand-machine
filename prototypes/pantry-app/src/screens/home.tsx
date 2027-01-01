@@ -1,7 +1,7 @@
-// Home (new design, 27 Nov 2026): Today and Insights. Today is a greeting, then four cards: Tonight (one recipe you
-// can cook now, picked as the phone's Home picks it), Use it up (what goes off first), the next shop (hidden with
-// nothing to buy) and Used one? Tap it (the most-used items, with −1). A bar under them says what's waiting to be
-// reviewed. Insights (insights.tsx) adds up the facts on History entries for this week, month or year.
+// Home (new design, 27 Nov 2026): Today and Insights. Today is a greeting, then the cards: Tonight (one recipe you
+// can cook now, picked as the phone's Home picks it), Use it up (what goes off first) and To review (new items and
+// aisle guesses; it stays, and says so, with nothing to check), then the next shop (hidden with nothing to buy) and Used one? Tap it
+// (the most-used items, with −1). Insights (insights.tsx) adds up the facts on History entries for this week, month or year.
 // Search moved to the header (it was already there) and History to a panel off the header's clock.
 import * as React from "react"
 import { Button } from "@/components/ui/button"
@@ -15,7 +15,7 @@ import { usePantry } from "../state"
 import { Eyebrow, Segmented } from "../components"
 import { ItemPanel } from "./item-panel"
 import { RecipePanel } from "./recipe"
-import { ReviewBar } from "../review"
+import { ToReview } from "../review"
 import { Insights, insightsTitle, periodLabel } from "../insights"
 import type { Period } from "../insights-model"
 
@@ -85,21 +85,6 @@ function pickLine({ recipe, usesUp }: Pick) {
   return [recipe.minutes > 0 ? minutesText(recipe.minutes) : "", recipe.serves ? `serves ${recipe.serves}` : "", `you have everything${uses}.`].filter(Boolean).join(" · ")
 }
 
-/** The pot from the phone's Tonight card (TonightPotArt), in the theme's pot colours. */
-function PotArt({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
-      <path d="M36 30 q-6 -7 0 -14 M50 28 q-6 -7 0 -14 M64 30 q-6 -7 0 -14" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" />
-      <path d="M22 54 Q50 30 78 54 Z" fill="currentColor" />
-      <circle cx={50} cy={38} r={5} fill="var(--pot-knob)" />
-      <path d="M14 56 H86" stroke="currentColor" strokeWidth={4} strokeLinecap="round" />
-      <path d="M20 60 H80 V76 Q80 90 66 90 H34 Q20 90 20 76 Z" fill="var(--pot-body)" />
-      <path d="M20 66 H10 M80 66 H90" stroke="var(--pot-body)" strokeWidth={5} strokeLinecap="round" />
-      <path d="M28 72 H72" stroke="var(--status-out)" strokeWidth={2} strokeDasharray="2 5" strokeLinecap="round" />
-    </svg>
-  )
-}
-
 function Tonight() {
   const { db, items } = usePantry()
   const picks = React.useMemo(() => tonightPicks(db.recipes, items), [db.recipes, items])
@@ -111,56 +96,55 @@ function Tonight() {
   const others = picks.length > 1 ? [1, 2].map((k) => (i + k) % picks.length).filter((k, n, a) => k !== i && a.indexOf(k) === n) : []
 
   return (
-    <section aria-labelledby="tonight" className="flex min-h-[420px] flex-col justify-between gap-6 rounded-lg bg-(--status-out) p-11 text-(--status-out-foreground)">
-      <div className="flex items-start justify-between gap-8">
+    <section aria-labelledby="tonight" className="@container flex min-h-[420px] min-w-0 flex-col rounded-lg bg-(--status-out) text-(--status-out-foreground)">
+      <div className="flex flex-1 flex-col justify-between gap-6 p-8">
         <div className="flex min-w-0 flex-col gap-4">
           <Eyebrow className="text-[13px] text-(--status-out-foreground)">{label}</Eyebrow>
           {pick ? (
             <>
-              <h2 id="tonight" className="font-serif text-[54px] leading-[1.05] font-bold">{pick.recipe.name}</h2>
+              <h2 id="tonight" className="font-serif text-[40px] leading-[1.05] font-bold @2xl:text-[54px]">{pick.recipe.name}</h2>
               <p className="max-w-[640px] text-lg leading-snug">{pickLine(pick)}</p>
             </>
           ) : (
             <>
-              <h2 id="tonight" className="font-serif text-[44px] leading-[1.05] font-bold">Nothing you can cook from what's in</h2>
+              <h2 id="tonight" className="font-serif text-[36px] leading-[1.05] @2xl:text-[44px] font-bold">Nothing you can cook from what's in</h2>
               <p className="max-w-[640px] text-lg leading-snug">Every recipe is short of something. Recipes shows what each one needs.</p>
             </>
           )}
         </div>
-        <PotArt className="mt-16 size-52 shrink-0" />
-      </div>
-      <div className="flex flex-col gap-5">
-        <div className="flex gap-3">
-          {pick ? (
-            <>
-              <Button size="lg" className="h-14 bg-(--focus) px-8 text-(--focus-foreground) hover:bg-(--focus)/90" onClick={() => navigate({ name: "recipe-full", id: pick.recipe.id, tab: "cook" })}>
-                Start cooking
-              </Button>
-              {picks.length > 1 && (
-                <Button size="lg" variant="outline" className="h-14 border-(--status-out-foreground) bg-transparent px-7 text-(--status-out-foreground) hover:bg-(--status-out-foreground)/10" onClick={() => setAt(i + 1)}>
-                  Another
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-wrap gap-3">
+            {pick ? (
+              <>
+                <Button size="lg" className="h-14 bg-(--focus) px-8 text-(--focus-foreground) hover:bg-(--focus)/90" onClick={() => navigate({ name: "recipe-full", id: pick.recipe.id, tab: "cook" })}>
+                  Start cooking
                 </Button>
-              )}
-            </>
-          ) : (
-            <Button size="lg" className="h-14 bg-(--focus) px-8 text-(--focus-foreground) hover:bg-(--focus)/90" onClick={() => navigate({ name: "recipes", tab: "cook" })}>
-              See recipes
-            </Button>
+                {picks.length > 1 && (
+                  <Button size="lg" variant="outline" className="h-14 border-(--status-out-foreground) bg-transparent px-7 text-(--status-out-foreground) hover:bg-(--status-out-foreground)/10" onClick={() => setAt(i + 1)}>
+                    Another
+                  </Button>
+                )}
+              </>
+            ) : (
+              <Button size="lg" className="h-14 bg-(--focus) px-8 text-(--focus-foreground) hover:bg-(--focus)/90" onClick={() => navigate({ name: "recipes", tab: "cook" })}>
+                See recipes
+              </Button>
+            )}
+          </div>
+          {others.length > 0 && (
+            <p className="text-[15px]">
+              Or:{" "}
+              {others.map((k, n) => (
+                <React.Fragment key={picks[k].recipe.id}>
+                  {n > 0 && " · "}
+                  <button type="button" className="underline underline-offset-4 hover:no-underline" onClick={() => setAt(k)}>
+                    {picks[k].recipe.name}
+                  </button>
+                </React.Fragment>
+              ))}
+            </p>
           )}
         </div>
-        {others.length > 0 && (
-          <p className="text-[15px]">
-            Or:{" "}
-            {others.map((k, n) => (
-              <React.Fragment key={picks[k].recipe.id}>
-                {n > 0 && " · "}
-                <button type="button" className="underline underline-offset-4 hover:no-underline" onClick={() => setAt(k)}>
-                  {picks[k].recipe.name}
-                </button>
-              </React.Fragment>
-            ))}
-          </p>
-        )}
       </div>
     </section>
   )
@@ -201,7 +185,7 @@ function UseItUp({ all }: { all: Item[] }) {
     .sort((a, b) => a.date.localeCompare(b.date) || a.item.name.localeCompare(b.item.name))
   const shown = more ? due : due.slice(0, USE_UP_SHOWN)
   return (
-    <section aria-labelledby="use-it-up" data-tour="use-today" className="flex flex-col gap-4 rounded-lg border border-border bg-card/40 p-10">
+    <section aria-labelledby="use-it-up" data-tour="use-today" className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-card/40 p-8">
       <div className="flex items-baseline justify-between gap-4">
         <h2 id="use-it-up"><Eyebrow className="text-[13px] text-foreground">Use it up</Eyebrow></h2>
         {due.length > USE_UP_SHOWN && (
@@ -367,15 +351,16 @@ export function Home({ item, recipe }: { item?: string; recipe?: string }) {
 
         {view === "today" ? (
           <>
-            <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-8">
+            {/* Three columns. Under 1280px To review goes across, below the other two. */}
+            <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-8 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]">
               <Tonight />
               <UseItUp all={all} />
+              <ToReview className="col-span-2 xl:col-span-1" />
             </div>
             <div className={cn("grid gap-8", hasShop && "grid-cols-[minmax(0,1fr)_minmax(0,2fr)]")}>
               <NextShop />
               <UsedOne all={all} />
             </div>
-            <ReviewBar />
           </>
         ) : (
           <Insights period={period} />
