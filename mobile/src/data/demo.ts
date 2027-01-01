@@ -3,6 +3,7 @@
 // Dates are relative to today, so "use by tomorrow" stays true whenever the demo runs.
 import { day } from "../../../prototypes/shared/src/pantry"
 import { normalise, type Category, type Item, type Location, type Recipe, type Store } from "../../../prototypes/pantry-app/src/model"
+import type { FactRow } from "../../../prototypes/pantry-app/src/insights-model"
 import { emptyState, type PhoneState } from "./state"
 
 const categories: Category[] = [
@@ -123,4 +124,27 @@ export function demoState(): PhoneState {
     items: all, categories: clone(categories), stores: clone(stores), recipes: clone(recipes),
     synced, syncedAt: new Date().toISOString(),
   }
+}
+
+/** Made-up shops for Home's spending chart: [days ago, hour, store, [item, how many, pence each or none, estimated]]. */
+const trips: [number, number, string, [string, number, number?, boolean?][]][] = [
+  [0, 9, "tesco", [["milk", 2, 165], ["sourdough", 1, 320], ["eggs", 6, 35], ["lemons", 2, 40]]],
+  [1, 18, "sainsburys", [["salmon", 2, 375], ["spinach", 2, 150], ["cheddar", 1, 410], ["yoghurt", 1, 225], ["tomatoes", 4, 85], ["chickpeas", 2, 70], ["butter", 1, 235], ["peas", 1, 190, true], ["onions", 3, 22], ["carrots", 5]]],
+  [7, 11, "sainsburys", [["thighs", 2, 480], ["oil", 1, 875], ["rice", 1, 260], ["pepper", 3, 70], ["washup", 1, 150]]],
+  [13, 17, "tesco", [["milk", 2, 165], ["mince", 2, 425], ["eggs", 6, 35]]],
+  [16, 12, "sainsburys", [["salmon", 4, 375], ["cheddar", 2, 410], ["flour", 2, 140], ["berries", 2, 340], ["oats", 1, 180]]],
+  [22, 10, "sainsburys", [["thighs", 1, 480], ["tomatoes", 6, 85], ["binbags", 1, 300]]],
+  [30, 15, "sainsburys", [["salmon", 2, 375], ["butter", 2, 235], ["oil", 1, 875], ["paprika", 1, 160], ["linguine", 3, 130]]],
+  [37, 18, "tesco", [["milk", 2, 165], ["sourdough", 1, 320], ["yoghurt", 2, 225]]],
+  [44, 11, "sainsburys", [["mince", 2, 425], ["thighs", 1, 480], ["cheddar", 1, 410], ["spinach", 2, 150]]],
+]
+
+export function demoFacts(now = new Date()): FactRow[] {
+  return trips.map(([ago, hour, storeId, lines], n) => {
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago, hour, 12).toISOString()
+    return {
+      id: `demo-${n}`, at, who: "phone",
+      facts: lines.map(([itemId, qty, each, estimate]) => ({ kind: "bought" as const, itemId, qty, storeId, shopId: at, ...(each ? { pence: each * qty } : {}), ...(estimate ? { estimate } : {}) })),
+    }
+  })
 }

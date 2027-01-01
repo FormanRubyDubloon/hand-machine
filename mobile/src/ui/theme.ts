@@ -33,6 +33,8 @@ export type Colours = {
   tonight: string; onTonight: string
   /** Home's shop bar fill, its text and its second line: focus.bg, except olive in Thyme light (Isaac, 26 Nov 2026). */
   shopBar: string; onShopBar: string; shopBarLabel: string
+  /** Home's spending bars, and the week picked: the web's --spend-1 and --spend-2. */
+  spend: string; spendPicked: string
   focus: Focus
 }
 
@@ -60,6 +62,7 @@ export const THEMES: Record<ColourTheme, { light: Colours; dark: Colours }> = {
       potBody: "#DCC79D", potKnob: "#D98A4E",
       logoPetals: "#C4740B", logoCentre: "#E5B839",
       tonight: "#7A6840", onTonight: "#FFFFE6", shopBar: "#3D2B1F", onShopBar: "#F2EFE3", shopBarLabel: "#C0BCAE",
+      spend: "#7A6840", spendPicked: "#D98A4E",
       focus: walnutFocus,
     },
     dark: {
@@ -69,6 +72,7 @@ export const THEMES: Record<ColourTheme, { light: Colours; dark: Colours }> = {
       potBody: "#7A6840", potKnob: "#D98A4E",
       logoPetals: "#E5B839", logoCentre: "#C4740B",
       tonight: "#C2A86A", onTonight: "#2A1D15", shopBar: "#3D2B1F", onShopBar: "#F2EFE3", shopBarLabel: "#C0BCAE",
+      spend: "#C2A86A", spendPicked: "#F2EFE3",
       focus: walnutFocus,
     },
   },
@@ -84,6 +88,7 @@ export const THEMES: Record<ColourTheme, { light: Colours; dark: Colours }> = {
       // the page. On 27 Nov 2026 (Isaac) it went a little brighter than #E3D5B6, to #E7DABF, then a tenth less
       // saturated; it was taupe, #B3AC98, before 26 Nov. Olive shop bar, with cream for both of the bar's lines (the green label is 4.0:1 on olive).
       tonight: "#E5D9C1", onTonight: "#23331F", shopBar: "#5C6A26", onShopBar: "#F2EDE0", shopBarLabel: "#F2EDE0",
+      spend: "#5C6A26", spendPicked: "#E1B136",
       focus: thymeFocus,
     },
     dark: {
@@ -94,6 +99,7 @@ export const THEMES: Record<ColourTheme, { light: Colours; dark: Colours }> = {
       potBody: "#5C6A26", potKnob: "#C4740A",
       logoPetals: "#E5B839", logoCentre: "#C4740B",
       tonight: "#E5B83A", onTonight: "#23331F", shopBar: "#23331F", onShopBar: "#F2EDE0", shopBarLabel: "#D0D7C7",
+      spend: "#E5B83A", spendPicked: "#8FA486",
       focus: thymeFocus,
     },
   },

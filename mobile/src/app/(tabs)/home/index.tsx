@@ -1,7 +1,8 @@
 // HOME (HOME-1, 26 Nov 2026, claude/collca-home-1-handoff.zip): the first tab, and where the app opens. Top to bottom:
-// a greeting with the date; Tonight, one recipe you can cook now on a mustard card (Another swaps it); Use it up, the
-// three items going off soonest; and, fixed at the bottom, a bar for the shop. It replaced Batch 5's emblem, count tiles
-// and Want to cook list. Pull down to sync, as on the other tabs.
+// a greeting with the date; Tonight, one recipe you can cook now on a mustard card (Another swaps it); Spending, the
+// last eight weeks (1 Jan 2027, Isaac's choice of place); Use it up, the three items going off soonest; and, fixed at the
+// bottom, a bar for the shop. It replaced Batch 5's emblem, count tiles and Want to cook list. Pull down to sync, as on
+// the other tabs.
 import { router } from "expo-router"
 import { ArrowRight, ChevronRight } from "lucide-react-native"
 import * as React from "react"
@@ -16,6 +17,7 @@ import { expiryText, plural } from "../../../logic/phrases"
 import { recipeRows } from "../../../logic/recipes"
 import { TonightPotArt } from "../../../ui/art"
 import { Button, Caption, Display, Label, Press } from "../../../ui/kit"
+import { HomeSpending } from "../../../ui/spend-chart"
 import { font, radius, space, useColours } from "../../../ui/theme"
 import { WhereCard } from "../../../ui/where-card"
 
@@ -65,6 +67,8 @@ export default function Home() {
         <WhereCard toList />
 
         <Tonight />
+
+        <HomeSpending labelStyle={small} />
 
         <View>
           <Label style={[small, { marginBottom: 4 }]}>Use it up</Label>
