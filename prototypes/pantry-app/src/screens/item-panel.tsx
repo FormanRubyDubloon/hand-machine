@@ -17,6 +17,7 @@ import {
   lower, matchesName, measureText, money, nameList, needOf, normalise, openUnit, plural, recipesUsing, shortfall, todayIso, unitNames, unitsOf, whenText,
   itemAisle, tagsOf, withAisle, withTags, withUnits, type AisleValue, type Item, type ListBox, type Location, type Store, type Unit, parsePence, penceText,
 } from "../model"
+import { withA } from "../article"
 import { navigate } from "../router"
 import { usePantry } from "../state"
 import { Eyebrow, Field, PriceInput } from "../components"
@@ -892,19 +893,24 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
     ? "None in stock"
     : [cap(unitText2(i, n)), openN ? `${openN} open` : null, hasUseBy && soonestDate ? `soonest use by ${dayText(soonestDate)}` : null].filter(Boolean).join(" · ")
 
-  const unitLabel = (k: number) => `${cap(one)} ${k + 1}`
+  // Counted units with no use-by date are all the same, so they share one row (1 Jan 2027, Isaac). One being given a
+  // date gets its own row, as do dated ones; Bulk packs always do.
+  const alike = bulk ? [] : units.flatMap((u, k) => (u.useBy || editing?.index === k ? [] : [k]))
+  const grouped = alike.length > 1
+  const inGroup = (k: number) => grouped && alike.includes(k)
+  const unitLabel = (k: number) => (inGroup(k) ? `1 ${one}` : `${cap(one)} ${k + 1}`)
   const act = (k: number) => {
     const u = units[k]
     const name = unitLabel(k)
     setEditing(null)
     if (bulk && !u.open) {
       const { item: next, movedTo } = openUnit(i, k)
-      save(next, { title: `Opened a ${one} of ${lower(i.name)}`, merge: false })
+      save(next, { title: `Opened ${withA(one)} of ${lower(i.name)}`, merge: false })
       setNotice({ text: movedTo ? `${name} opened, so use by is now ${dayText(movedTo)}.` : `${name} opened.` })
       return
     }
     const rest = units.filter((_, j) => j !== k)
-    save({ ...withUnits(i, rest), uses: (i.uses ?? 0) + 1 }, { title: bulk ? `Finished a ${one} of ${lower(i.name)}` : `Used ${amountOf(i, 1)}`, merge: false })
+    save({ ...withUnits(i, rest), uses: (i.uses ?? 0) + 1 }, { title: bulk ? `Finished ${withA(one)} of ${lower(i.name)}` : `Used ${amountOf(i, 1)}`, merge: false })
     setNotice({ text: `${name} ${bulk ? "finished" : "used"}.`, undo: u })
   }
   // Never had it (1 Jan 2027): gone without counting as used.
@@ -964,7 +970,7 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
   const last = db.history.find((h) => h.itemIds?.includes(i.id))
   // Undoing a delete puts the whole item back as it was, so only while it's the item's last change.
   const canUndo = notice?.undo || (notice?.entryId && last?.id === notice.entryId)
-  const sortHint = n > 1 ? (bulk ? "Open first, then soonest use-by" : hasUseBy ? "Soonest use-by first" : "") : ""
+  const sortHint = n > 1 ? (bulk ? "Open first, then soonest use-by" : soonestDate ? "Soonest use-by first" : "") : ""
   const soon = (iso: string) => daysUntil(iso) <= 14
   const weeks = i.useWithinWeeks ?? 0
 
@@ -1064,11 +1070,14 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
             {n > 0 ? (
               <ul className="border-t border-border">
                 {units.map((u, k) => {
+                  // The shared row is drawn in the place of the first one in it, and its buttons act on that one.
+                  const group = inGroup(k)
+                  if (group && k !== alike[0]) return null
                   const name = unitLabel(k)
-                  const actLabel = bulk ? (u.open ? "Finished" : "Open it") : "Used it"
+                  const actLabel = bulk ? (u.open ? "Finished" : "Open it") : group ? "Used one" : "Used it"
                   return (
                     <li key={k} className="flex min-h-[60px] items-center gap-3 border-b border-border py-2">
-                      <span className="w-16 shrink-0 text-sm font-semibold">{name}</span>
+                      <span className="w-16 shrink-0 text-sm font-semibold">{group ? `${alike.length} ${many}` : name}</span>
                       {bulk && (
                         <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full border border-primary px-2 text-[10px] font-semibold tracking-[0.1em] uppercase", u.open ? "bg-primary text-primary-foreground" : "bg-background")}>
                           {u.open ? "Open" : "Full"}
@@ -1097,7 +1106,7 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
                             onClick={() => setEditing({ index: k, value: u.useBy ?? "" })}
                             className={cn("border-b border-dashed border-[var(--line-strong)] py-1 text-left text-sm", u.useBy ? "text-foreground" : "text-muted-foreground", u.useBy && soon(u.useBy) && "font-bold", focus)}
                           >
-                            {u.useBy ? `Use by ${dayText(u.useBy)}` : "Set use-by date"}
+                            {u.useBy ? `Use by ${dayText(u.useBy)}` : group ? "Set use-by date for one" : "Set use-by date"}
                           </button>
                         )}
                       </div>
@@ -1131,7 +1140,7 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
             <div className="flex min-h-10 items-center justify-between gap-3">
               <button type="button" onClick={addUnit} className={cn(quietButton, "inline-flex shrink-0 items-center gap-2", focus)}>
                 <PlusIcon aria-hidden className="size-3.5" />
-                {i.unit ? `Add a ${one}` : "Add one"}
+                {i.unit ? `Add ${withA(one)}` : "Add one"}
               </button>
               <span role="status" className="flex items-center gap-2.5 text-right text-[13px] text-muted-foreground">
                 {notice?.text}
@@ -1167,8 +1176,8 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
                 <StepRow
                   title="Use within, once open"
                   sub={weeks
-                    ? `When you open a ${one}, its use-by becomes the printed date or ${plural(weeks, "week")} from opening, whichever is sooner.`
-                    : `Off, so opening a ${one} doesn't change its use-by date.`}
+                    ? `When you open ${withA(one)}, its use-by becomes the printed date or ${plural(weeks, "week")} from opening, whichever is sooner.`
+                    : `Off, so opening ${withA(one)} doesn't change its use-by date.`}
                 >
                   <Counter
                     size="md"

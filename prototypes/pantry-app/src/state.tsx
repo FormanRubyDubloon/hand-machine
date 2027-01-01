@@ -11,6 +11,7 @@ import {
   syncHistory, syncRecipes, syncStores,
 } from "./sync"
 import { deleteCategories } from "../../shared/src/pantry-remote"
+import { withA } from "./article"
 import { unbought } from "./insights-model"
 import { keepOneOff, swapOneOff } from "./one-off"
 import { href } from "./router"
@@ -286,14 +287,14 @@ function usePantryState() {
       const i = ref.current.items[id]
       if (!i || i.inStock === 0) return
       commit((s) => edit(s, id, (x) => ({ ...withStock(x, x.inStock - 1), uses: (x.uses ?? 0) + 1 })), {
-        title: `Finished a ${i.unit?.[0] ?? "pack"} of ${lower(i.name)}`, detail: stockDetail(id), itemIds: [id], counts: { as: "stock" },
+        title: `Finished ${withA(i.unit?.[0] ?? "pack")} of ${lower(i.name)}`, detail: stockDetail(id), itemIds: [id], counts: { as: "stock" },
       })
     },
     openPack(id: string) {
       const i = ref.current.items[id]
       if (!i || (i.open ?? 0) >= i.inStock) return
       commit((s) => edit(s, id, (x) => openUnit(x).item), {
-        title: `Opened a ${i.unit?.[0] ?? "pack"} of ${lower(i.name)}`, detail: stockDetail(id), itemIds: [id],
+        title: `Opened ${withA(i.unit?.[0] ?? "pack")} of ${lower(i.name)}`, detail: stockDetail(id), itemIds: [id],
       })
     },
 
