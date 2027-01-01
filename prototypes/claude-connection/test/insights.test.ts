@@ -1,7 +1,7 @@
 // Insights (27 Nov 2026): the facts a change leaves on its History entry, and the sums Home's Insights view shows.
 import { describe, expect, it } from "vitest"
 import { factsOf, normalise, type Item } from "../../pantry-app/src/model"
-import { correction, editOf, firstSpendMonth, insights, paceText, periodStart, spending, unbought, type FactRow } from "../../pantry-app/src/insights-model"
+import { finishedAverage, correction, editOf, firstSpendMonth, insights, paceText, periodStart, spending, unbought, type FactRow } from "../../pantry-app/src/insights-model"
 
 const item = (over: Partial<Item> = {}): Item =>
   normalise({ id: "eggs", name: "Eggs", type: "counted", target: 6, inStock: 6, categoryId: "dairy", where: [], price: 30, ...over })
@@ -87,14 +87,21 @@ describe("insights", () => {
     expect(i.thrown.share).toBeCloseTo(120 / 570)
   })
 
-  it("draws eight weeks, this one last, and averages only weeks since the first fact", () => {
+  it("draws eight weeks, this one last, and averages only finished weeks since the first fact", () => {
     expect(i.weeks).toHaveLength(8)
     expect(i.weeks[7].pence).toBe(240)
     expect(i.weeks.map((w) => w.pence).reduce((a, b) => a + b)).toBe(690)
-    // The first fact (2 Oct) is in the oldest week, so all eight count.
-    expect(i.weekAverage).toBe(Math.round(690 / 8))
-    // Facts from 10 Nov only: three weeks (9, 16 and 23 Nov), with £2.40 spent.
-    expect(insights(rows.filter((r) => ["3", "4", "5", "6", "8"].includes(r.id)), items, "month", now).weekAverage).toBe(80)
+    // The first fact (2 Oct) is in the oldest week, so the seven finished weeks count, without this week's 240.
+    expect(i.weekAverage).toBe(Math.round(450 / 7))
+    // Facts from 10 Nov only: the weeks of 9 and 16 Nov have finished, and all the spend is this week's.
+    expect(insights(rows.filter((r) => ["3", "4", "5", "6", "8"].includes(r.id)), items, "month", now).weekAverage).toBe(0)
+  })
+
+  it("averages finished bars, leaving out the present one and any before the first fact", () => {
+    const bars = [0, 1000, 3000, 9000].map((pence, n) => ({ start: new Date(2026, 8 + n, 1).toISOString(), pence }))
+    expect(finishedAverage(bars, new Date(2026, 9, 20).toISOString())).toBe(2000)
+    expect(finishedAverage(bars, new Date(2026, 11, 2).toISOString())).toBe(0)
+    expect(finishedAverage(bars, null)).toBe(0)
   })
 
   it("splits spend by first tag and lists the most used", () => {

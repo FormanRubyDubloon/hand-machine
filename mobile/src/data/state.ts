@@ -8,6 +8,7 @@ import type { GroupBy, ListFilter } from "../logic/list"
 import type { PantryView } from "../logic/pantry"
 import type { Place, Spot } from "../logic/places"
 import type { EntryFacts } from "../logic/prices"
+import type { SpendBy } from "../logic/spending"
 import type { Timer } from "../logic/timers"
 import type { ColourTheme } from "../../../prototypes/shared/src/colour-theme"
 import type { RecipeFilter } from "../logic/recipes"
@@ -97,6 +98,8 @@ export type PhoneState = {
   noAislePrompt?: boolean
   /** "Ask for a missing price after ticking off" turned off (31 Dec 2026). Kept on this phone, not synced. */
   noPricePrompt?: boolean
+  /** Home's spending chart by month; unset is by week (1 Jan 2027). Kept on this phone, not synced. */
+  spendBy?: SpendBy
   /** What you've searched for, newest first (Batch 5). Kept on this phone, not synced. */
   recentSearches?: string[]
   /** Recipe timers running or finished and not yet dismissed (Batch 6). Kept on this phone, not synced. */

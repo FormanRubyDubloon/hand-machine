@@ -61,7 +61,7 @@ function Card({ title, aside, className, children }: { title: string; aside?: Re
   )
 }
 
-/** Eight weeks of spend, this week in the second colour, with a dashed line at the average. Each bar is labelled. */
+/** Eight weeks of spend, this week in the second colour, with a dashed line at the finished weeks' average. Each bar is labelled. */
 function WeeklySpend({ weeks, average }: { weeks: { start: string; pence: number }[]; average: number }) {
   const max = Math.max(average, ...weeks.map((w) => w.pence), 1)
   const H = 220
@@ -93,7 +93,7 @@ function WeeklySpend({ weeks, average }: { weeks: { start: string; pence: number
         ))}
       </div>
       <figcaption className="sr-only">
-        Weekly spend: {weeks.map((w, n) => `${n === weeks.length - 1 ? "this week" : `week of ${shortDay(w.start)}`} ${pounds(w.pence)}`).join(", ")}. Average {pounds(average)}.
+        Weekly spend: {weeks.map((w, n) => `${n === weeks.length - 1 ? "this week" : `week of ${shortDay(w.start)}`} ${pounds(w.pence)}`).join(", ")}.{average > 0 && ` Average of finished weeks ${pounds(average)}.`}
       </figcaption>
     </figure>
   )
