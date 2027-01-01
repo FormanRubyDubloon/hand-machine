@@ -80,5 +80,9 @@ export function ingredientLine(row: IngredientRow) {
   const linked = row.item ? ` → ${row.item.name} [id: ${row.item.id}], have ${haveText(row.item)}` : ""
   const missing = row.missing > 1 ? ` (${row.missing} short)` : ""
   const optional = row.ing.optional ? " · optional: the recipe works without it, so it doesn't count as missing" : ""
-  return `${row.text}${linked} · ${statusText[row.status]}${missing}${optional}`
+  // What the recipe keeps about the line, in save_recipe's words, so Claude can send it back. Defaults are left out.
+  const { need, buy, partial, uses } = row.ing
+  const kept = [partial && "partial", need > 1 && `need: ${need}`, buy > 1 && `buy: ${buy}`, uses && `uses: ${uses}`].filter(Boolean)
+  const settings = kept.length ? ` [${kept.join(", ")}]` : ""
+  return `${row.text}${settings}${linked} · ${statusText[row.status]}${missing}${optional}`
 }

@@ -129,4 +129,55 @@ describe("Claude", () => {
     expect(now().method).toEqual(["Cook."])
     expect(now().methodGroups).toBeUndefined()
   })
+
+  const edit = (changes: unknown) => call("update_recipe", { recipe: "meatballs", confirmed: true, changes })
+  const lineUp = () => mem.state.recipes.find((x) => x.id === "meatballs")!.ingredients
+  const saveLinked = () => call("save_recipe", {
+    name: "Meatballs", serves: 4, method: lines,
+    ingredients: [
+      { text: "4 eggs", item: "eggs", need: 4, buy: 4, group: "Meatballs" },
+      { text: "1 lemon", partial: true, group: "Meatballs" },
+      { text: "300 g yoghurt", optional: true, uses: 300, group: "Sauce" },
+      { text: "1 lemon", group: "Sauce" },
+    ],
+  })
+
+  it("adds, renames, moves and removes the ingredients' subheadings and changes nothing else about them", async () => {
+    await saveLinked()
+    const plain = () => lineUp().map(({ group: _, ...g }) => g)
+    const before = plain()
+    await edit({ ingredient_subheadings: [{ heading: "Balls", first: "1 lemon" }, { heading: "Dip", first: "1 lemon" }] })
+    expect(lineUp().map((g) => g.group)).toEqual([null, "Balls", "Balls", "Dip"])
+    await edit({ ingredient_subheadings: [] })
+    expect(lineUp().map((g) => g.group)).toEqual([null, null, null, null])
+    expect(plain()).toEqual(before)
+  })
+
+  it("refuses a subheading over an ingredient that isn't there, or out of order", async () => {
+    await saveLinked()
+    expect(await edit({ ingredient_subheadings: [{ heading: "Dip", first: "yoghurt" }] })).toContain("no ingredient has that wording")
+    expect(await edit({ ingredient_subheadings: [{ heading: "Dip", first: "300 g yoghurt" }, { heading: "Balls", first: "4 eggs" }] })).toContain("after the subheading before it")
+    expect(lineUp()[0].group).toBe("Meatballs")
+  })
+
+  it("keeps an unchanged line's settings when the list is sent again without them", async () => {
+    await saveLinked()
+    const [eggs, lemon, yoghurt] = lineUp()
+    await edit({ ingredients: [{ text: "300 g yoghurt", optional: false }, { text: "4 eggs" }, { text: "1 lemon" }, { text: "2 limes" }] })
+    const now = lineUp()
+    expect(now[0]).toMatchObject({ uses: yoghurt.uses, optional: undefined })
+    expect(now[1]).toMatchObject({ itemId: "eggs", need: eggs.need, buy: eggs.buy })
+    expect(now[2].partial).toBe(lemon.partial)
+    expect(now[3]).toMatchObject({ itemId: "", need: 1 })
+    await edit({ ingredients: [{ text: "4 eggs", item: "" }] })
+    expect(lineUp()[0]).toMatchObject({ itemId: "", need: 4 })
+  })
+
+  it("shows Claude the settings it would have to send back", async () => {
+    await saveLinked()
+    const text = await call("get_recipe", { recipe: "meatballs" })
+    expect(text).toContain("- 4 eggs [need: 4, buy: 4] →")
+    expect(text).toContain("- 1 lemon [partial]")
+    expect(text).toContain("- 300 g yoghurt [uses: 300]")
+  })
 })
