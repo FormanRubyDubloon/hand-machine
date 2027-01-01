@@ -277,7 +277,6 @@ function isoDate(v: unknown): string {
   return s
 }
 
-
 const stockDetail = (i: SharedItem) => `${cap(haveText(i))} left${needOf(i) > 0 && isStaple(i) ? " · below minimum, on the list" : ""}`
 
 // ---------- schemas ----------
@@ -1024,7 +1023,7 @@ export const tools: Tool[] = [
       const cleared = (k: string) => c[k] === null || c[k] === ""
       if (num(c.open) !== undefined) {
         const open = Math.max(0, Math.round(num(c.open)!))
-        if (next.type !== "bulk") throw new ToolError(`${i.name} is counted. Here, only bulk items can have their open packs set; a unit of a counted item is opened in Collca on the web.`)
+        if (next.type !== "bulk") throw new ToolError(`${i.name} is counted, so it has no open packs. Change type to bulk first if it should.`)
         if (open > next.inStock) throw new ToolError(`Only ${next.inStock} in stock, so at most ${next.inStock} can be open.`)
         next.open = open
         said.push(`open packs ${i.open ?? 0} → ${open}`)
@@ -1116,8 +1115,7 @@ export const tools: Tool[] = [
         next.ordered = c.ordered || undefined
         said.push(c.ordered ? "marked as ordered" : "no longer marked as ordered")
       }
-      // Open ones stay open on a Counted item (1 Jan 2027).
-      if (next.type !== "bulk") next.packSize = undefined
+      if (next.type !== "bulk") { next.open = undefined; next.packSize = undefined; next.openedAt = undefined }
       if (!said.length) return "Nothing to change."
       await commit(ctx, { items: [next], title: `Changed ${next.name}`, detail: cap(said.join(", ")), itemIds: [i.id], counts: { as: "stock" } })
       // A new place for the store: it joins the store's places, after the others.

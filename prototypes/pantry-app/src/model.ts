@@ -182,7 +182,7 @@ export function amountOf(i: Item, n: number) {
 export function haveText(i: Item, sep = " · ") {
   if (i.inStock === 0 && !i.unit) return "0"
   const base = unitText(i, i.inStock)
-  if (!i.open) return base
+  if (!isBulk(i) || !i.open) return base
   return i.inStock === 1 ? `${base}${sep}open` : `${base}${sep}${i.open} open`
 }
 
@@ -190,14 +190,13 @@ export function haveText(i: Item, sep = " · ") {
 export function inStockText(i: Item, sep = " · ") {
   if (i.inStock === 0) return "none in stock"
   const base = `${unitText(i, i.inStock)} in stock`
-  if (!i.open) return base
+  if (!isBulk(i) || !i.open) return base
   return i.inStock === 1 ? `${base}${sep}open` : `${base}${sep}${i.open} open`
 }
 
 /** Keeps use-by dates and open packs in step with the stock. Dates are soonest first. */
 export function normalise(i: Item): Item {
-  // Counted units can be open too (1 Jan 2027). Theirs is left out when there are none, as before.
-  const open = isBulk(i) ? Math.min(i.open ?? 0, i.inStock) : Math.min(i.open ?? 0, i.inStock) || undefined
+  const open = isBulk(i) ? Math.min(i.open ?? 0, i.inStock) : undefined
   // Things that never go off keep no dates at all.
   // Every unit has its own date (since 21 Nov 2026; before, a minimum of 1 or less kept one date).
   const want = i.noExpiry ? 0 : i.inStock
@@ -206,17 +205,17 @@ export function normalise(i: Item): Item {
   const opened = [...(i.openedAt ?? [])].slice(0, open ?? 0)
   while (opened.length < (open ?? 0)) opened.push(null)
   // New (made from a recipe, not bought yet) until some arrives. Ordered until it's off the list.
-  return { ...i, open, useBy: dates, openedAt: isBulk(i) || open ? opened : undefined, openLow: (isBulk(i) && i.openLow && (open ?? 0) > 0) || undefined, review: i.review && i.inStock <= 0 ? true : undefined, ordered: i.ordered && needOf(i) > 0 ? true : undefined }
+  return { ...i, open, useBy: dates, openedAt: isBulk(i) ? opened : undefined, openLow: (isBulk(i) && i.openLow && (open ?? 0) > 0) || undefined, review: i.review && i.inStock <= 0 ? true : undefined, ordered: i.ordered && needOf(i) > 0 ? true : undefined }
 }
 
-/** Sets stock. Using takes open ones first, then the soonest date; buying adds an undated unit at the end. */
+/** Sets stock. Using takes the soonest date first; buying adds an undated unit at the end. */
 export function withStock(i: Item, n: number): Item {
   const next = Math.max(0, n)
   const dates = [...(i.useBy ?? [])]
   if (next < i.inStock) dates.splice(0, Math.min(dates.length, i.inStock - next))
   let open = i.open ?? 0
-  if (next < i.inStock) open = Math.max(0, open - (i.inStock - next))
-  return normalise({ ...i, inStock: next, useBy: dates, open, openedAt: i.openedAt?.slice(i.openedAt.length - open) })
+  if (isBulk(i) && next < i.inStock) open = Math.max(0, open - (i.inStock - next))
+  return normalise({ ...i, inStock: next, useBy: dates, open: isBulk(i) ? open : undefined, openedAt: i.openedAt?.slice(i.openedAt.length - open) })
 }
 
 // ---------- units ----------
@@ -226,7 +225,7 @@ export type Unit = { open: boolean; useBy: string | null; openedAt: string | nul
 
 /** The units in stock, in the item's order: open packs first, then by use-by. */
 export function unitsOf(i: Item): Unit[] {
-  const open = Math.min(i.open ?? 0, i.inStock)
+  const open = isBulk(i) ? Math.min(i.open ?? 0, i.inStock) : 0
   return Array.from({ length: i.inStock }, (_, k) => ({
     open: k < open,
     useBy: i.noExpiry ? null : i.useBy?.[k] ?? null,
@@ -236,16 +235,17 @@ export function unitsOf(i: Item): Unit[] {
 
 const byUseBy = (a: Unit, b: Unit) => (a.useBy ?? "9999").localeCompare(b.useBy ?? "9999")
 
-/** Writes units back: open ones first, then soonest use-by, undated last. */
+/** Writes units back: Bulk open packs first, then soonest use-by, undated last. */
 export function withUnits(i: Item, units: Unit[]): Item {
-  const sorted = [...units].sort((a, b) => Number(b.open) - Number(a.open) || byUseBy(a, b))
-  const open = sorted.filter((u) => u.open).length
+  const bulk = isBulk(i)
+  const sorted = [...units].sort((a, b) => (bulk ? Number(b.open) - Number(a.open) : 0) || byUseBy(a, b))
+  const open = bulk ? sorted.filter((u) => u.open).length : undefined
   return normalise({
     ...i,
     inStock: sorted.length,
     open,
     useBy: i.noExpiry ? [] : sorted.map((u) => u.useBy),
-    openedAt: sorted.slice(0, open).map((u) => u.openedAt),
+    openedAt: bulk ? sorted.slice(0, open).map((u) => u.openedAt) : undefined,
   })
 }
 
@@ -262,21 +262,20 @@ const addDays = (iso: string, days: number) => {
 /** A pack's use-by once opened today: the printed date, or today plus "use within", whichever is sooner. */
 export function openedUseBy(i: Item, printed: string | null, today = todayIso()) {
   if (i.noExpiry) return null
-  // Use within is a Bulk setting: a Counted item can still carry one from when it was Bulk.
-  if (!isBulk(i) || !i.useWithinWeeks) return printed
+  if (!i.useWithinWeeks) return printed
   const limit = addDays(today, i.useWithinWeeks * 7)
   return !printed || limit < printed ? limit : printed
 }
 
 /**
- * Opens a pack, or one of a Counted item (it still counts towards the minimum until it's used): the one at `index` in unitsOf, or the soonest full one. Returns the item and the
+ * Opens a pack: the one at `index` in unitsOf, or the soonest full one. Returns the item and the
  * pack's new use-by when opening moved it.
  */
 export function openUnit(i: Item, index?: number): { item: Item; movedTo: string | null } {
   const units = unitsOf(i)
   const k = index ?? units.findIndex((u) => !u.open)
   const u = units[k]
-  if (!u || u.open) return { item: i, movedTo: null }
+  if (!isBulk(i) || !u || u.open) return { item: i, movedTo: null }
   const today = todayIso()
   const useBy = openedUseBy(i, u.useBy, today)
   units[k] = { open: true, useBy, openedAt: today }

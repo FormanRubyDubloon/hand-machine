@@ -320,28 +320,28 @@ function amountOf(i, n) {
 function haveText(i, sep = " \xB7 ") {
   if (i.inStock === 0 && !i.unit) return "0";
   const base = unitText2(i, i.inStock);
-  if (!i.open) return base;
+  if (!isBulk(i) || !i.open) return base;
   return i.inStock === 1 ? `${base}${sep}open` : `${base}${sep}${i.open} open`;
 }
 function normalise(i) {
-  const open = isBulk(i) ? Math.min(i.open ?? 0, i.inStock) : Math.min(i.open ?? 0, i.inStock) || void 0;
+  const open = isBulk(i) ? Math.min(i.open ?? 0, i.inStock) : void 0;
   const want = i.noExpiry ? 0 : i.inStock;
   const dates = i.noExpiry ? [] : [...i.useBy ?? []].slice(0, want);
   while (dates.length < want) dates.push(null);
   const opened = [...i.openedAt ?? []].slice(0, open ?? 0);
   while (opened.length < (open ?? 0)) opened.push(null);
-  return { ...i, open, useBy: dates, openedAt: isBulk(i) || open ? opened : void 0, openLow: isBulk(i) && i.openLow && (open ?? 0) > 0 || void 0, review: i.review && i.inStock <= 0 ? true : void 0, ordered: i.ordered && needOf(i) > 0 ? true : void 0 };
+  return { ...i, open, useBy: dates, openedAt: isBulk(i) ? opened : void 0, openLow: isBulk(i) && i.openLow && (open ?? 0) > 0 || void 0, review: i.review && i.inStock <= 0 ? true : void 0, ordered: i.ordered && needOf(i) > 0 ? true : void 0 };
 }
 function withStock(i, n) {
   const next = Math.max(0, n);
   const dates = [...i.useBy ?? []];
   if (next < i.inStock) dates.splice(0, Math.min(dates.length, i.inStock - next));
   let open = i.open ?? 0;
-  if (next < i.inStock) open = Math.max(0, open - (i.inStock - next));
-  return normalise({ ...i, inStock: next, useBy: dates, open, openedAt: i.openedAt?.slice(i.openedAt.length - open) });
+  if (isBulk(i) && next < i.inStock) open = Math.max(0, open - (i.inStock - next));
+  return normalise({ ...i, inStock: next, useBy: dates, open: isBulk(i) ? open : void 0, openedAt: i.openedAt?.slice(i.openedAt.length - open) });
 }
 function unitsOf(i) {
-  const open = Math.min(i.open ?? 0, i.inStock);
+  const open = isBulk(i) ? Math.min(i.open ?? 0, i.inStock) : 0;
   return Array.from({ length: i.inStock }, (_, k) => ({
     open: k < open,
     useBy: i.noExpiry ? null : i.useBy?.[k] ?? null,
@@ -350,14 +350,15 @@ function unitsOf(i) {
 }
 var byUseBy = (a, b) => (a.useBy ?? "9999").localeCompare(b.useBy ?? "9999");
 function withUnits(i, units) {
-  const sorted = [...units].sort((a, b) => Number(b.open) - Number(a.open) || byUseBy(a, b));
-  const open = sorted.filter((u) => u.open).length;
+  const bulk = isBulk(i);
+  const sorted = [...units].sort((a, b) => (bulk ? Number(b.open) - Number(a.open) : 0) || byUseBy(a, b));
+  const open = bulk ? sorted.filter((u) => u.open).length : void 0;
   return normalise({
     ...i,
     inStock: sorted.length,
     open,
     useBy: i.noExpiry ? [] : sorted.map((u) => u.useBy),
-    openedAt: sorted.slice(0, open).map((u) => u.openedAt)
+    openedAt: bulk ? sorted.slice(0, open).map((u) => u.openedAt) : void 0
   });
 }
 var sortDates = (dates, open = 0) => [...dates.slice(0, open), ...dates.slice(open).sort((a, b) => (a ?? "9999").localeCompare(b ?? "9999"))];
@@ -368,7 +369,7 @@ var addDays = (iso, days) => {
 };
 function openedUseBy(i, printed, today = todayIso()) {
   if (i.noExpiry) return null;
-  if (!isBulk(i) || !i.useWithinWeeks) return printed;
+  if (!i.useWithinWeeks) return printed;
   const limit = addDays(today, i.useWithinWeeks * 7);
   return !printed || limit < printed ? limit : printed;
 }
@@ -376,7 +377,7 @@ function openUnit(i, index) {
   const units = unitsOf(i);
   const k = index ?? units.findIndex((u2) => !u2.open);
   const u = units[k];
-  if (!u || u.open) return { item: i, movedTo: null };
+  if (!isBulk(i) || !u || u.open) return { item: i, movedTo: null };
   const today = todayIso();
   const useBy = openedUseBy(i, u.useBy, today);
   units[k] = { open: true, useBy, openedAt: today };
@@ -576,7 +577,7 @@ function itemLine(i, categories, stores = []) {
     if (d) parts.push(`use by ${dateWithDays(d)}`);
   }
   if (i.packSize) parts.push(`pack size ${i.packSize.amount} ${i.packSize.measure}`);
-  const opened = (i.openedAt ?? []).filter((x) => !!x);
+  const opened = (isBulk(i) ? i.openedAt ?? [] : []).filter((x) => !!x);
   if (opened.length) parts.push(`opened ${opened.join(", ")}`);
   if (isOpenLow(i)) parts.push("open pack running low");
   if (i.location) parts.push(locationLabel(i.location).toLowerCase());
@@ -1505,7 +1506,7 @@ ${recipeLine(recipe, ctx.data.items)}`;
       const cleared = (k) => c[k] === null || c[k] === "";
       if (num(c.open) !== void 0) {
         const open = Math.max(0, Math.round(num(c.open)));
-        if (next.type !== "bulk") throw new ToolError(`${i.name} is counted. Here, only bulk items can have their open packs set; a unit of a counted item is opened in Collca on the web.`);
+        if (next.type !== "bulk") throw new ToolError(`${i.name} is counted, so it has no open packs. Change type to bulk first if it should.`);
         if (open > next.inStock) throw new ToolError(`Only ${next.inStock} in stock, so at most ${next.inStock} can be open.`);
         next.open = open;
         said.push(`open packs ${i.open ?? 0} \u2192 ${open}`);
@@ -1620,7 +1621,11 @@ ${recipeLine(recipe, ctx.data.items)}`;
         next.ordered = c.ordered || void 0;
         said.push(c.ordered ? "marked as ordered" : "no longer marked as ordered");
       }
-      if (next.type !== "bulk") next.packSize = void 0;
+      if (next.type !== "bulk") {
+        next.open = void 0;
+        next.packSize = void 0;
+        next.openedAt = void 0;
+      }
       if (!said.length) return "Nothing to change.";
       await commit(ctx, { items: [next], title: `Changed ${next.name}`, detail: cap(said.join(", ")), itemIds: [i.id], counts: { as: "stock" } });
       if (storeChange) await commitStores(ctx, { save: [storeChange], title: `${storeChange.name}: added the place ${(storeChange.places ?? []).at(-1)}` });

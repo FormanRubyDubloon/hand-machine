@@ -36,7 +36,7 @@ export function itemLine(i: SharedItem, categories: Category[], stores: SharedSt
     if (d) parts.push(`use by ${dateWithDays(d)}`)
   }
   if (i.packSize) parts.push(`pack size ${i.packSize.amount} ${i.packSize.measure}`)
-  const opened = (i.openedAt ?? []).filter((x): x is string => !!x)
+  const opened = (isBulk(i) ? i.openedAt ?? [] : []).filter((x): x is string => !!x)
   if (opened.length) parts.push(`opened ${opened.join(", ")}`)
   if (isOpenLow(i)) parts.push("open pack running low")
   if (i.location) parts.push(locationLabel(i.location).toLowerCase())

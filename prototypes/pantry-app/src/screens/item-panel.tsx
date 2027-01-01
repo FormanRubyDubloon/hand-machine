@@ -861,6 +861,8 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
   const [editing, setEditing] = React.useState<{ index: number; value: string; count: number } | null>(null)
   const [notice, setNotice] = React.useState<{ text: string; entryId?: string; step?: { useBy: string | null } } | null>(null)
   const [stockNote, setStockNote] = React.useState("")
+  // Bulk → Counted keeps which packs were open, so switching back restores them.
+  const [wasOpen, setWasOpen] = React.useState<Pick<Item, "open" | "openedAt"> | null>(null)
   const [savedOnce, setSavedOnce] = React.useState(false)
   const deleteRef = React.useRef<HTMLButtonElement>(null)
   const menuRef = React.useRef<HTMLButtonElement>(null)
@@ -892,20 +894,18 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
     ? "None in stock"
     : [cap(unitText2(i, n)), openN ? `${openN} open` : null, hasUseBy && soonestDate ? `soonest use by ${dayText(soonestDate)}` : null].filter(Boolean).join(" · ")
 
-  // Counted units with the same use-by date, or none, are all the same, so they share one row with a stepper (1 Jan
-  // 2027, Isaac). Bulk packs and open units have a row each. `ks` are the row's places in `units`.
+  // Units with the same use-by date, or none, are all the same, so they share one row with a stepper (1 Jan 2027,
+  // Isaac). A Bulk pack gets a row of its own once it's open. `ks` are the row's places in `units`.
   const rows: { u: Unit; ks: number[] }[] = []
   units.forEach((u, k) => {
-    const same = bulk || u.open ? undefined : rows.find((x) => !x.u.open && x.u.useBy === u.useBy)
+    const same = u.open ? undefined : rows.find((x) => !x.u.open && x.u.useBy === u.useBy)
     if (same) same.ks.push(k)
     else rows.push({ u, ks: [k] })
   })
   const countText = (c: number) => `${c} ${c === 1 ? one : many}`
-  // Bulk packs are numbered as listed. Counted units aren't: the rows aren't one each.
-  const unitLabel = (k: number) => (bulk ? `${cap(one)} ${k + 1}` : `1 ${one}`)
   const act = (k: number) => {
     const u = units[k]
-    const name = unitLabel(k)
+    const name = `1 ${one}`
     setEditing(null)
     if (!u.open) {
       const done = actions.openPack(i.id, k)
@@ -948,7 +948,7 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
     save(next, { title: `Added ${amountOf(i, 1)}`, merge: false })
     // Undated units sort last, so the new one is at the end.
     // Adding several in a row counts them up, to date them together.
-    const dating = !bulk && editing && units[editing.index] && !units[editing.index].open && !units[editing.index].useBy ? editing : null
+    const dating = editing && units[editing.index] && !units[editing.index].open && !units[editing.index].useBy ? editing : null
     if (hasUseBy) setEditing({ index: next.inStock - 1, value: dating?.value ?? "", count: (dating?.count ?? 0) + 1 })
     setNotice({ text: hasUseBy ? "Added. Set its use-by date." : "Added, bought today." })
   }
@@ -968,11 +968,13 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
   const setType = (type: Item["type"]) => {
     if (type === i.type) return
     if (type === "counted") {
-      setStockNote(openN ? `Your ${openN === 1 ? `open ${one} stays open and now counts` : `${openN} open ${many} stay open and now count`} towards the minimum.` : "")
-      set({ type })
+      setStockNote(openN ? `Your ${openN === 1 ? `open ${one} now counts` : `${openN} open ${many} now count`} as whole. Switch back to keep tracking ${openN === 1 ? "it" : "them"}.` : "")
+      setWasOpen(openN ? { open: i.open, openedAt: i.openedAt } : null)
+      set({ type, open: undefined, openedAt: undefined })
     } else {
       setStockNote("")
-      set({ type, open: i.open ?? 0 })
+      set({ type, ...(wasOpen ?? { open: 0 }) })
+      setWasOpen(null)
     }
   }
 
@@ -1089,16 +1091,14 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
                 {rows.map(({ u, ks }) => {
                   const k = ks[0]
                   const several = ks.length > 1
-                  const name = bulk ? unitLabel(k) : u.open ? `the open ${one}` : countText(ks.length)
-                  const single = bulk || u.open
-                  const actLabel = u.open ? "Finished" : "Open it"
+                  const name = u.open ? `the open ${one}` : countText(ks.length)
                   const dating = hasUseBy && editing && ks.includes(editing.index) ? editing : null
                   const count = dating ? Math.min(dating.count, ks.length) : 0
                   const dateForm = dating && (
                     <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); commitDate() }}>
                       <input
                         type="date"
-                        aria-label={`Use-by date for ${bulk ? name : countText(count)}`}
+                        aria-label={`Use-by date for ${u.open ? name : countText(count)}`}
                         autoFocus
                         value={dating.value}
                         onChange={(e) => setEditing({ ...dating, value: e.target.value })}
@@ -1125,11 +1125,11 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
                     )
                   }
                   return (
-                    <li key={single ? k : (u.useBy ?? "none")} className="flex min-h-[60px] items-center gap-3 border-b border-border py-2">
-                      <span className="w-16 shrink-0 text-sm font-semibold">{bulk ? name : cap(several ? many : one)}</span>
-                      {single && (
-                        <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full border border-primary px-2 text-[10px] font-semibold tracking-[0.1em] uppercase", u.open ? "bg-primary text-primary-foreground" : "bg-background")}>
-                          {u.open ? "Open" : "Full"}
+                    <li key={u.open ? k : (u.useBy ?? "none")} className="flex min-h-[60px] items-center gap-3 border-b border-border py-2">
+                      <span className="w-16 shrink-0 text-sm font-semibold">{cap(several ? many : one)}</span>
+                      {u.open && (
+                        <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full border border-primary bg-primary px-2 text-[10px] font-semibold tracking-[0.1em] text-primary-foreground uppercase")}>
+                          Open
                         </span>
                       )}
                       <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -1146,17 +1146,17 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
                           </button>
                         )}
                       </div>
-                      {!single && !dating && (
+                      {bulk && !u.open && !dating && (
                         <button type="button" aria-label={`Open 1 ${one}${u.useBy ? ` to use by ${dayText(u.useBy)}` : ""}`} onClick={() => act(k)} className={cn("h-9 shrink-0 rounded-[4px] px-2 text-xs font-semibold tracking-[0.1em] uppercase hover:bg-muted", focus)}>
                           {several ? "Open one" : "Open it"}
                         </button>
                       )}
-                      {!single ? (
+                      {!u.open ? (
                         // No room beside the date field, and it's only open for a moment.
                         !dating && <Counter value={ks.length} onChange={(c) => stepRow(u.useBy, c > ks.length ? 1 : -1)} label={`${cap(many)} ${u.useBy ? `to use by ${dayText(u.useBy)}` : "with no use-by date"}`} less={`Used 1 ${one}`} more={`Add 1 ${one}`} />
                       ) : (
-                        <button type="button" aria-label={`${actLabel}: ${name}`} onClick={() => act(k)} className={cn("h-9 shrink-0 rounded-[4px] border border-primary bg-background px-3.5 text-xs font-semibold tracking-[0.1em] uppercase hover:bg-muted", focus)}>
-                          {actLabel}
+                        <button type="button" aria-label={`Finished: ${name}`} onClick={() => act(k)} className={cn("h-9 shrink-0 rounded-[4px] border border-primary bg-background px-3.5 text-xs font-semibold tracking-[0.1em] uppercase hover:bg-muted", focus)}>
+                          Finished
                         </button>
                       )}
                       <button

@@ -30,7 +30,7 @@ export type SharedItem = {
   target: number
   /** Counted: how many. Bulk: whole packs, including open ones. */
   inStock: number
-  /** How many are open: packs of a Bulk item, or units of a Counted one (1 Jan 2027). */
+  /** Bulk: how many of the packs are open. */
   open?: number
   unit?: [string, string]
   notes?: string
@@ -75,7 +75,7 @@ export type SharedItem = {
   openLow?: boolean
   /** Bulk with use-by dates: weeks to use a pack within once it's open. Opening moves its use-by no later than that. */
   useWithinWeeks?: number
-  /** When each open pack or unit was opened, matching the first `open` entries of useBy. */
+  /** Bulk: when each open pack was opened, matching the first `open` entries of useBy. */
   openedAt?: (string | null)[]
   /** A one-off on the list: not a pantry item, stock isn't tracked. */
   oneOff?: boolean

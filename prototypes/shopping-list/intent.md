@@ -103,7 +103,7 @@ Each recipe records:
 - I can mark an open pack as running low, on the phone, in the admin app or by telling Claude ("the rice is nearly out"). It's my say-so, not a measurement. A pack running low never counts towards the minimum. If it's the last pack, with no full one to follow it, one goes on the shopping list, whether or not the item is a Staple, and it shows as Low. The mark goes when no pack is open.
 - For bulk items, only full packs count towards the minimum. The amount to buy is the minimum minus the full packs. For example, one open bag of rice with a minimum of 2 means buying 2.
 - In the admin app I can delete a single pack or unit that was never in my pantry. It doesn't count as used or thrown out, and one comes off the item's latest recorded purchase. I can undo it.
-- In the admin app, counted units with the same use-by date, or with none, share one row with a stepper. I can date several at once, such as 6 eggs. Deleting a row of several deletes them all, after asking. I can open one: it gets its own row marked Open, and still counts towards the minimum until it's finished.
+- In the admin app, counted units with the same use-by date, or with none, share one row with a stepper. I can date several at once, such as 6 eggs. Deleting a row of several deletes them all, after asking. Full packs of a bulk item share a row the same way, and opening one gives it its own row marked Open. Counted items can't be opened.
 - Each unit has its own use-by date. Opening a pack brings its use-by forward if the item has a use-within time.
 - Ticking an item off the list, or adding stock, sets its bought date to today. I can change it.
 

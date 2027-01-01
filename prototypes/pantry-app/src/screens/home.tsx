@@ -217,7 +217,7 @@ function UseItUp({ all }: { all: Item[] }) {
               <button type="button" className="flex w-full items-center justify-between gap-4 py-3.5 text-left hover:bg-muted/50" onClick={() => navigate({ name: "home", item: item.id })}>
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-[19px] font-semibold">{item.name}</span>
-                  <span className="text-sm text-muted-foreground">{[locationLabel(item.location), item.open ? "open" : null].filter(Boolean).join(" · ")}</span>
+                  <span className="text-sm text-muted-foreground">{[locationLabel(item.location), isBulk(item) && item.open ? "open" : null].filter(Boolean).join(" · ")}</span>
                 </span>
                 <WhenPill date={date} />
               </button>
