@@ -14,6 +14,7 @@ import { deleteCategories } from "../../shared/src/pantry-remote"
 import { withA } from "./article"
 import { unbought } from "./insights-model"
 import { keepOneOff, swapOneOff } from "./one-off"
+import { pastCount, withoutPast } from "./past-date"
 import { href } from "./router"
 import type { CategoryColour, CategoryIcon } from "../../shared/src/category-look"
 import {
@@ -337,17 +338,17 @@ function usePantryState() {
 
     /**
      * Throws out the units whose use-by was yesterday or earlier. Not a use, so it doesn't count
-     * towards "Used most often". A Staple that drops below its minimum goes on the list as usual.
+     * towards "Used most often"; Insights counts it as thrown out. A Staple that drops below its minimum goes on
+     * the list as usual.
      */
     throwOutExpired(id: string) {
       const i = ref.current.items[id]
       if (!i) return
-      const today = todayIso()
-      const gone = unitsOf(i).filter((u) => u.useBy && u.useBy < today).length
+      const gone = pastCount(i)
       if (!gone) return
-      commit((s) => edit(s, id, (x) => withUnits(x, unitsOf(x).filter((u) => !(u.useBy && u.useBy < today)))), {
-        title: `Threw out ${amountOf(i, gone)}`, detail: stockDetail(id), itemIds: [id], counts: { as: "threw" },
-      })
+      const title = `Threw out ${amountOf(i, gone)}`
+      const entryId = commit((s) => edit(s, id, withoutPast), { title, detail: stockDetail(id), itemIds: [id], counts: { as: "threw" } })
+      toast(title, { action: { label: "Undo", onClick: () => actions.undo(entryId) }, duration: 8000 })
     },
 
     // ----- items -----
