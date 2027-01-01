@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { minutesText } from "../../../shared/src/pantry"
 import {
-  daysUntil, isBulk, isStaple, listRows, listTotal, locationLabel, lower, recipeInfo, soonest, stockOf, type Item, type Items, type Recipe,
+  amountOf, daysUntil, isBulk, isStaple, listRows, listTotal, locationLabel, lower, recipeInfo, soonest, stockOf, type Item, type Items, type Recipe,
 } from "../model"
+import { pastCount } from "../past-date"
 import { navigate } from "../router"
 import { usePantry } from "../state"
 import { Eyebrow, Segmented } from "../components"
@@ -176,6 +177,22 @@ function WhenPill({ date }: { date: string }) {
   return <span className="shrink-0 text-sm text-muted-foreground">{local(date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</span>
 }
 
+/**
+ * Throw out, under the pill of something past its date (1 Jan 2027, Isaac). Only the units past their date go, so it
+ * says how many when some are staying. The second click of a double-click is ignored: by then the next item's button
+ * may have moved under the pointer.
+ */
+function ThrowOut({ item }: { item: Item }) {
+  const { actions } = usePantry()
+  const n = pastCount(item)
+  if (!n) return null
+  return (
+    <Button size="xs" variant="outline" className="relative" aria-label={`Throw out ${amountOf(item, n)}`} onClick={(e) => { if (e.detail < 2) actions.throwOutExpired(item.id) }}>
+      Throw out{n < item.inStock && ` ${n}`}
+    </Button>
+  )
+}
+
 function UseItUp({ all }: { all: Item[] }) {
   const [more, setMore] = React.useState(false)
   const due = all
@@ -197,14 +214,18 @@ function UseItUp({ all }: { all: Item[] }) {
       {shown.length ? (
         <ul className="flex flex-col">
           {shown.map(({ item, date }) => (
-            <li key={item.id} className="border-b border-border last:border-b-0">
-              <button type="button" className="flex w-full items-center justify-between gap-4 py-3.5 text-left hover:bg-muted/50" onClick={() => navigate({ name: "home", item: item.id })}>
+            <li key={item.id} className="relative flex items-center justify-between gap-4 border-b border-border py-3.5 last:border-b-0 hover:bg-muted/50">
+              {/* The name's button covers the row; Throw out sits above it. */}
+              <button type="button" className="min-w-0 text-left after:absolute after:inset-0" onClick={() => navigate({ name: "home", item: item.id })}>
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-[19px] font-semibold">{item.name}</span>
                   <span className="text-sm text-muted-foreground">{[locationLabel(item.location), isBulk(item) && item.open ? "open" : null].filter(Boolean).join(" · ")}</span>
                 </span>
-                <WhenPill date={date} />
               </button>
+              <div className="flex shrink-0 flex-col items-end gap-2.5">
+                <WhenPill date={date} />
+                <ThrowOut item={item} />
+              </div>
             </li>
           ))}
         </ul>
