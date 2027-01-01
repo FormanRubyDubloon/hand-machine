@@ -50,8 +50,8 @@ export type Note = {
 type Ctx = {
   ready: boolean
   state: PhoneState
-  /** Runs a change, saves it and syncs. `note` puts it in Collca's History. */
-  change: (fn: (s: PhoneState) => PhoneState, note?: Note | ((before: PhoneState, after: PhoneState) => Note | undefined)) => void
+  /** Runs a change, saves it and syncs. `note` puts it in Collca's History; returns that entry's id. */
+  change: (fn: (s: PhoneState) => PhoneState, note?: Note | ((before: PhoneState, after: PhoneState) => Note | undefined)) => string | undefined
   /** Changes that only matter on this phone (which store, which aisle, the theme): saved, not synced. */
   local: (fn: (s: PhoneState) => PhoneState) => void
   status: SyncStatus
@@ -247,6 +247,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const next = { ...after, outbox }
     put(ticked ? rememberUnpriced(next, ticked) : next)
     soon(AFTER_CHANGE_MS)
+    return n && !DEMO ? outbox[outbox.length - 1].id : undefined
   }, [put, soon])
 
   const local = React.useCallback((fn: (s: PhoneState) => PhoneState) => put(fn(ref.current)), [put])

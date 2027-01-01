@@ -8,13 +8,15 @@ import { ArrowRight, ChevronRight } from "lucide-react-native"
 import * as React from "react"
 import { AccessibilityInfo, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { needOf, soonest } from "../../../../../prototypes/pantry-app/src/model"
+import { amountOf, needOf, soonest, type Item } from "../../../../../prototypes/pantry-app/src/model"
+import { pastCount } from "../../../../../prototypes/pantry-app/src/past-date"
 import { useStore } from "../../../data/store"
 import { guessesToCheck } from "../../../logic/aisle-guesses"
 import { dateLine, greeting, homeSummary, tonightLabel, tonightLine, tonightPicks } from "../../../logic/home"
 import { shopAtText, showsAt } from "../../../logic/shop-at"
 import { expiryText, plural } from "../../../logic/phrases"
 import { recipeRows } from "../../../logic/recipes"
+import { throwOut, undoThrowOut } from "../../../logic/throw-out"
 import { TonightPotArt } from "../../../ui/art"
 import { Button, Caption, Display, Label, Press } from "../../../ui/kit"
 import { HomeSpending } from "../../../ui/spend-chart"
@@ -75,6 +77,7 @@ export default function Home() {
           {home.useSoon.length ? (
             home.useSoon.slice(0, 3).map((i) => {
               const sub = expiryText(soonest(i))
+              if (pastCount(i)) return <PastRow key={i.id} item={i} sub={sub} />
               return row(i.id, i.name, sub, () => router.navigate({ pathname: "/pantry/item/[id]", params: { id: i.id } }), `${i.name}. ${sub}`)
             })
           ) : (
@@ -117,6 +120,38 @@ export default function Home() {
           </Press>
         </View>
       )}
+    </View>
+  )
+}
+
+/** When something was last thrown out, so a double tap doesn't take the next row too as it moves up. */
+let lastThrown = 0
+
+/**
+ * A Use it up row for something past its date (1 Jan 2027, Isaac): Throw out takes the chevron's place, and the name still
+ * opens the item. Only the units past their date go, so it says how many when some are staying, as on the web.
+ */
+function PastRow({ item, sub }: { item: Item; sub: string }) {
+  const { change, say } = useStore()
+  const c = useColours()
+  const n = pastCount(item)
+  const what = amountOf(item, n)
+
+  const press = () => {
+    if (Date.now() - lastThrown < 500) return
+    lastThrown = Date.now()
+    const entryId = change((s) => throwOut(s, item.id), { title: `Threw out ${what}`, counts: { as: "threw" } })
+    say(`Threw out ${what}.`, () => change((s) => undoThrowOut(s, item, entryId), { title: `Put back ${what}` }))
+  }
+
+  return (
+    // Side by side, or the button underneath at the largest text sizes.
+    <View style={{ minHeight: 64, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4, borderBottomWidth: 1, borderBottomColor: c.line, paddingVertical: 10 }}>
+      <Press onPress={() => router.navigate({ pathname: "/pantry/item/[id]", params: { id: item.id } })} accessibilityLabel={`${item.name}. ${sub}`} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 150, minHeight: 44, justifyContent: "center", gap: 2 }}>
+        <Text style={{ fontFamily: font.medium, fontSize: 18, color: c.ink }}>{item.name}</Text>
+        <Caption>{sub}</Caption>
+      </Press>
+      <Button kind="secondary" height={44} label={n < item.inStock ? `Throw out ${n}` : "Throw out"} accessibilityLabel={`Throw out ${what}`} onPress={press} style={{ paddingHorizontal: 14 }} />
     </View>
   )
 }
