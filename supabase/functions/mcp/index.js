@@ -3,6 +3,44 @@
 // prototypes/claude-connection/edge/index.ts
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 
+// prototypes/shared/src/subheadings.ts
+var HEADING = /^#+\s*(.*)$/;
+var groupName = (s) => s?.trim() || null;
+function readMethod(lines) {
+  const method = [];
+  const groups = [];
+  let group = null;
+  for (const line of lines) {
+    const heading = line.trim().match(HEADING);
+    if (heading) {
+      group = groupName(heading[1]);
+      continue;
+    }
+    method.push(line);
+    groups.push(group);
+  }
+  return groups.some(Boolean) ? { method, methodGroups: groups } : { method };
+}
+function methodLines(r) {
+  let last = null;
+  return r.method.flatMap((step, k) => {
+    const group = groupName(r.methodGroups?.[k]);
+    if (group === last) return [step];
+    last = group;
+    return [group ? `# ${group}` : "#", step];
+  });
+}
+function byHeading(list, of) {
+  const parts = [];
+  list.forEach((x, k) => {
+    const heading = groupName(of(x, k));
+    const last = parts[parts.length - 1];
+    if (last && last.heading === heading) last.rows.push(x);
+    else parts.push({ heading, rows: [x] });
+  });
+  return parts;
+}
+
 // prototypes/shared/src/rows.ts
 var ITEM_SELECT = "*, list_entries(position, kind, recipe, qty, at)";
 var toEntry = (r) => ({
@@ -75,8 +113,8 @@ function toRecipe(r) {
     serves: r.serves ?? 2,
     wantToCook: r.want_to_cook,
     soon: r.soon ?? void 0,
-    ingredients: [...r.recipe_ingredients].sort((a, b) => a.position - b.position).map((i) => ({ text: i.text, itemId: i.item_id ?? "", need: i.need, buy: i.buy, partial: i.partial || void 0, optional: i.optional || void 0, uses: i.uses ?? void 0 })),
-    method: r.method,
+    ingredients: [...r.recipe_ingredients].sort((a, b) => a.position - b.position).map((i) => ({ text: i.text, itemId: i.item_id ?? "", need: i.need, buy: i.buy, partial: i.partial || void 0, optional: i.optional || void 0, uses: i.uses ?? void 0, group: groupName(i.group_name) })),
+    ...readMethod(r.method),
     prep: r.prep ?? void 0,
     cook: r.cook ?? void 0,
     tags: r.tags,
@@ -138,6 +176,7 @@ function groupsFor(r, before) {
   const used = /* @__PURE__ */ new Set();
   let last = null;
   return r.ingredients.map((g) => {
+    if (g.group !== void 0) return last = groupName(g.group);
     const k = old.findIndex((o, n) => !used.has(n) && o.text === g.text);
     if (k >= 0) {
       used.add(k);
@@ -156,7 +195,7 @@ function recipeRows(recipes, before, items) {
     prep: r.prep ?? null,
     cook: r.cook ?? null,
     source: r.source ?? null,
-    method: r.method,
+    method: methodLines(r),
     tags: r.tags ?? [],
     meal: r.meal ?? null,
     want_to_cook: r.wantToCook,
@@ -823,7 +862,8 @@ var ingredientSchema = {
     need: { type: "number", description: "Counted items: how many the recipe uses at its servings. Default 1." },
     buy: { type: "number", description: "How many to put on the list when short. Default 1." },
     partial: { type: "boolean", description: "Uses part of a unit (a clove of garlic, some milk): any stock will do." },
-    optional: { type: "boolean", description: 'The recipe works without it. Set it when the wording says so ("1 tomato, optional", "(optional)").' }
+    optional: { type: "boolean", description: 'The recipe works without it. Set it when the wording says so ("1 tomato, optional", "(optional)").' },
+    group: { type: "string", description: 'The subheading it sits under, when the recipe has parts: "Sauce". Give it on every line under that subheading, and keep it out of text.' }
   },
   required: ["text"]
 };
@@ -832,7 +872,7 @@ var recipeFields = {
   minutes: { type: "number", description: "Total time. Leave out if the recipe doesn't say." },
   prep: { type: "number" },
   cook: { type: "number" },
-  method: { type: "array", items: { type: "string" }, description: "One step per entry, without numbers." },
+  method: { type: "array", items: { type: "string" }, description: `One step per entry, without numbers. When the recipe has parts, an entry starting with # is a subheading for the steps after it ("# Sauce"); it isn't a step.` },
   tags: { type: "array", items: { type: "string" } },
   meal: { type: "string", enum: ["Breakfast", "Lunch", "Dinner", "Baking"] },
   source: { type: "string", description: "Where it came from: a link, a book, a person." },
@@ -844,6 +884,7 @@ function buildIngredients(data, input, _now) {
   const linked = [];
   const unlinked = [];
   const all = () => ({ ...data.items, ...Object.fromEntries(created.map((i) => [i.id, i])) });
+  const grouped = input.some((g) => typeof g?.group === "string");
   const ingredients = input.map((raw) => {
     const g = raw ?? {};
     const text = str(g.text);
@@ -853,7 +894,7 @@ function buildIngredients(data, input, _now) {
       itemId = findItem(all(), g.item).id;
       linked.push(`${text} \u2192 ${all()[itemId].name}`);
     } else unlinked.push(text);
-    return { text, itemId, need: Math.max(1, num(g.need) ?? 1), buy: Math.max(1, num(g.buy) ?? 1), partial: g.partial === true || void 0, optional: g.optional === true || void 0 };
+    return { text, itemId, need: Math.max(1, num(g.need) ?? 1), buy: Math.max(1, num(g.buy) ?? 1), partial: g.partial === true || void 0, optional: g.optional === true || void 0, group: grouped ? groupName(str(g.group)) : void 0 };
   });
   return { ingredients, created, linked, unlinked };
 }
@@ -884,6 +925,11 @@ function newItem(data, n, items, now) {
     editedAt: now.toISOString()
   });
 }
+function methodFrom(given, base) {
+  if (!given) return { method: base.method ?? [], methodGroups: base.methodGroups };
+  const read = readMethod(given);
+  return { method: read.method, methodGroups: read.methodGroups };
+}
 function recipeFrom(args, base) {
   const prep = num(args.prep) ?? base.prep;
   const cook = num(args.cook) ?? base.cook;
@@ -894,7 +940,7 @@ function recipeFrom(args, base) {
     serves: Math.max(1, num(args.serves) ?? base.serves ?? 2),
     wantToCook: typeof args.want_to_cook === "boolean" ? args.want_to_cook : base.wantToCook ?? false,
     soon: base.soon,
-    method: strs(args.method) ?? base.method ?? [],
+    ...methodFrom(strs(args.method), base),
     prep,
     cook,
     tags: strs(args.tags) ?? base.tags ?? [],
@@ -1034,7 +1080,7 @@ ${list.map(({ recipe }) => recipeLine(recipe, data.items)).join("\n")}`;
   {
     name: "get_recipe",
     title: "Get a recipe",
-    description: "One recipe in full: each ingredient against stock, the method and notes. Give serves to scale it.",
+    description: "One recipe in full: each ingredient against stock, the method and notes. Lines starting with # are subheadings. Give serves to scale it.",
     inputSchema: { type: "object", properties: { recipe: recipeRef, serves: { type: "number" } }, required: ["recipe"] },
     annotations: { readOnlyHint: true },
     async run(args, { data }) {
@@ -1045,9 +1091,9 @@ ${list.map(({ recipe }) => recipeLine(recipe, data.items)).join("\n")}`;
         `${r.name} [id: ${r.id}] \xB7 serves ${serves}${serves !== r.serves ? ` (scaled from ${r.serves})` : ""} \xB7 ${r.minutes > 0 ? `${r.minutes} min` : "no time given"}`,
         info.canCook ? "Can cook now." : `Short of ${info.short.length}.`,
         "Ingredients:",
-        ...info.rows.map((row) => `- ${ingredientLine(row)}`)
+        ...byHeading(info.rows, (row) => row.ing.group).flatMap((p) => [...p.heading ? [`# ${p.heading}`] : [], ...p.rows.map((row) => `- ${ingredientLine(row)}`)])
       ];
-      if (r.method.length) out.push("Method:", ...r.method.map((m, n) => `${n + 1}. ${m}`));
+      if (r.method.length) out.push("Method:", ...byHeading(r.method.map((m, n) => `${n + 1}. ${m}`), (_, n) => r.methodGroups?.[n]).flatMap((p) => [...p.heading ? [`# ${p.heading}`] : [], ...p.rows]));
       if (r.notes) out.push(`Notes: ${r.notes}`);
       if (r.source) out.push(`Source: ${r.source}`);
       if (r.tags?.length || r.meal) out.push(`Tags: ${[...r.tags ?? [], ...r.meal ? [r.meal] : []].join(", ")}`);
@@ -1726,7 +1772,7 @@ Shopping list: ${lower(totalText(total))}`;
   {
     name: "update_recipe",
     title: "Change a recipe",
-    description: "Changes a saved recipe. Giving ingredients replaces the whole list (same format as save_recipe). An edit: ask the user first, then call with confirmed: true.",
+    description: "Changes a saved recipe. Giving ingredients replaces the whole list, and giving method replaces every step, subheadings included (same format as save_recipe). An edit: ask the user first, then call with confirmed: true.",
     inputSchema: {
       type: "object",
       properties: {

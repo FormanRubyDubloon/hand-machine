@@ -103,6 +103,8 @@ export type SharedIngredient = {
   optional?: boolean
   /** Bulk with a pack size: how much it uses, in the pack's measure. Drives the pack-size warning. */
   uses?: number
+  /** The subheading it sits under ("Sauce"), or null for none. Left out: not known, so a save keeps what Supabase has. */
+  group?: string | null
 }
 
 export type SharedRecipe = {
@@ -113,7 +115,9 @@ export type SharedRecipe = {
   wantToCook: boolean
   soon?: string
   ingredients: SharedIngredient[]
+  /** The steps alone. Their subheadings are in methodGroups, one for each step; left out when there are none. */
   method: string[]
+  methodGroups?: (string | null)[]
   // ----- pantry app only -----
   prep?: number
   cook?: number

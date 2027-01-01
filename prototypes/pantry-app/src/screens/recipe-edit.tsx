@@ -2,7 +2,7 @@
 // Claude, so this is a first, plain take for him to review: the same side panel, one field per
 // recipe property, one row per ingredient, method as one step per line.
 import * as React from "react"
-import { ChevronDownIcon, PlusIcon, XIcon } from "lucide-react"
+import { ChevronDownIcon, HeadingIcon, PlusIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { matchesName, type Ingredient, type Recipe } from "../model"
 import { usePantry } from "../state"
+import { byHeading, methodLines, readMethod } from "../../../shared/src/subheadings"
 import { ItemPicker } from "../link-picker"
 import { Eyebrow, Field, Segmented, SidePanel } from "../components"
 
@@ -20,27 +21,61 @@ const blank = (): Recipe => ({
   ingredients: [{ text: "", itemId: "", need: 1, buy: 1 }], method: [], tags: [], addedBy: "you", addedAt: new Date().toISOString(), lastCooked: null,
 })
 
+/** A row in the ingredients: an ingredient, or a subheading for the ones after it. `key` keeps focus as rows come and go. */
+type Line = { key: number; heading: string } | { key: number; ing: Ingredient }
+const isHeading = (l: Line): l is Extract<Line, { heading: string }> => "heading" in l
+const newIngredient = (): Ingredient => ({ text: "", itemId: "", need: 1, buy: 1 })
+
+const columns = "grid-cols-[1.4fr_1fr_64px_76px_76px_28px_28px]"
+
 export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; onClose: () => void; onCancel: () => void }) {
   const { items, actions } = usePantry()
   const [draft, setDraft] = React.useState<Recipe>(() => structuredClone(recipe ?? blank()))
-  const [method, setMethod] = React.useState((recipe?.method ?? []).join("\n"))
+  const [method, setMethod] = React.useState((recipe ? methodLines(recipe) : []).join("\n"))
+  const nextKey = React.useRef(0)
+  const key = () => nextKey.current++
+  const [lines, setLines] = React.useState<Line[]>(() =>
+    byHeading(draft.ingredients, (g) => g.group).flatMap((p): Line[] => [
+      ...(p.heading ? [{ key: key(), heading: p.heading }] : []),
+      ...p.rows.map((ing) => ({ key: key(), ing })),
+    ]),
+  )
+  // Only a subheading added here takes the cursor, not the ones the recipe opened with.
+  const [added, setAdded] = React.useState<number>()
   const [tried, setTried] = React.useState(false)
   const pantry = Object.values(items).filter((i) => !i.oneOff).sort((a, b) => a.name.localeCompare(b.name))
 
   const set = (patch: Partial<Recipe>) => setDraft((d) => ({ ...d, ...patch }))
-  const setIng = (k: number, patch: Partial<Ingredient>) => set({ ingredients: draft.ingredients.map((g, j) => (j === k ? { ...g, ...patch } : g)) })
+  const setIng = (k: number, patch: Partial<Ingredient>) => setLines((ls) => ls.map((l) => (l.key === k && !isHeading(l) ? { ...l, ing: { ...l.ing, ...patch } } : l)))
+  const removeLine = (k: number) => setLines((ls) => ls.filter((l) => l.key !== k))
+  const insertAt = (at: number, line: Line) => setLines((ls) => [...ls.slice(0, at), line, ...ls.slice(at)])
+  const addHeading = (at: number) => {
+    const k = key()
+    setAdded(k)
+    insertAt(at, { key: k, heading: "" })
+  }
 
-  const ok = draft.name.trim() && draft.ingredients.some((g) => g.text.trim())
+  const ok = draft.name.trim() && lines.some((l) => !isHeading(l) && l.ing.text.trim())
   const save = () => {
     setTried(true)
     if (!ok) return
-    const steps = method.split("\n").map((s) => s.trim()).filter(Boolean)
+    const steps = readMethod(method.split("\n").map((s) => s.trim()).filter(Boolean))
+    // Each ingredient takes the subheading above it. One left blank is ignored.
+    let group: string | null = null
+    const ingredients = lines.flatMap((l): Ingredient[] => {
+      if (isHeading(l)) {
+        group = l.heading.trim() || group
+        return []
+      }
+      return l.ing.text.trim() ? [{ ...l.ing, buy: l.ing.need, group }] : []
+    })
     const out: Recipe = {
       ...draft,
       name: draft.name.trim(),
       minutes: (draft.prep ?? 0) + (draft.cook ?? 0),
-      method: steps,
-      ingredients: draft.ingredients.filter((g) => g.text.trim()).map((g) => ({ ...g, buy: g.need })),
+      method: steps.method,
+      methodGroups: steps.methodGroups,
+      ingredients,
     }
     actions.saveRecipe(out, !recipe)
     onClose()
@@ -95,20 +130,44 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
             <Eyebrow className="text-foreground">Ingredients</Eyebrow>
             <span className="text-xs text-muted-foreground">Keep the recipe's own wording. The pantry item is what stock is checked against.</span>
           </div>
-          <div className="grid grid-cols-[1.4fr_1fr_64px_76px_76px_28px] items-center gap-3 border-b border-primary pb-1 text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
+          <div className={cn("grid items-center gap-3 border-b border-primary pb-1 text-[10px] font-semibold tracking-widest text-muted-foreground uppercase", columns)}>
             <span>Wording</span>
             <span>Pantry item</span>
             <span>Needs</span>
             <span>Part-used</span>
             <span>Optional</span>
             <span />
+            <span />
           </div>
-          {draft.ingredients.map((g, k) => (
-            <div key={k} className="grid grid-cols-[1.4fr_1fr_64px_76px_76px_28px] items-center gap-3 border-b border-border pb-2">
+          {lines.map((l, at) => {
+            if (isHeading(l))
+              return (
+                <div key={l.key} className="flex items-center gap-3 border-b border-border pt-4 pb-2">
+                  <Input
+                    value={l.heading}
+                    autoFocus={l.key === added}
+                    placeholder="Subheading, like Sauce"
+                    aria-label={`Subheading${l.heading.trim() ? ` ${l.heading.trim()}` : ""}`}
+                    className="font-serif text-lg md:text-lg"
+                    onChange={(e) => setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, heading: e.target.value } : x)))}
+                  />
+                  <Button variant="ghost" size="icon-xs" title="Remove subheading" aria-label={`Remove subheading ${l.heading.trim()}`.trim()} onClick={() => removeLine(l.key)}>
+                    <XIcon />
+                  </Button>
+                </div>
+              )
+            const g = l.ing
+            const k = l.key
+            const n = lines.slice(0, at).filter((x) => !isHeading(x)).length + 1
+            const above = lines[at - 1]
+            const next = lines[at + 1]
+            return (
+            <React.Fragment key={k}>
+            <div className={cn("grid items-center gap-3 border-b border-border pb-2", columns)}>
               <Input
                 value={g.text}
                 placeholder="200 g linguine"
-                aria-label={`Ingredient ${k + 1} wording`}
+                aria-label={`Ingredient ${n} wording`}
                 onChange={(e) => setIng(k, { text: e.target.value })}
                 onBlur={() => {
                   // Link a clear match by itself, the way Claude does.
@@ -126,7 +185,7 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
                 trigger={
                   <button
                     type="button"
-                    aria-label={`Ingredient ${k + 1} pantry item`}
+                    aria-label={`Ingredient ${n} pantry item`}
                     className="flex h-10 w-full min-w-0 items-center justify-between gap-1.5 border border-transparent border-b-input py-2 text-left text-sm outline-none focus-visible:border-b-ring"
                   >
                     <span className={cn("truncate", !(g.itemId && items[g.itemId]) && "text-muted-foreground")}>{(g.itemId && items[g.itemId]?.name) || "Not linked"}</span>
@@ -134,22 +193,42 @@ export function RecipeEditor({ recipe, onClose, onCancel }: { recipe?: Recipe; o
                   </button>
                 }
               />
-              <Input type="number" min={1} value={g.need} aria-label={`Ingredient ${k + 1} count`} onChange={(e) => setIng(k, { need: Math.max(1, parseInt(e.target.value || "1", 10)) })} />
-              <span className="flex justify-center"><Checkbox checked={!!g.partial} onCheckedChange={(c) => setIng(k, { partial: !!c })} aria-label={`Ingredient ${k + 1} uses part of a unit`} /></span>
-              <span className="flex justify-center"><Checkbox checked={!!g.optional} onCheckedChange={(c) => setIng(k, { optional: !!c || undefined })} aria-label={`Ingredient ${k + 1} is optional`} /></span>
-              <Button variant="ghost" size="icon-xs" aria-label={`Remove ingredient ${k + 1}`} onClick={() => set({ ingredients: draft.ingredients.filter((_, j) => j !== k) })}>
+              <Input type="number" min={1} value={g.need} aria-label={`Ingredient ${n} count`} onChange={(e) => setIng(k, { need: Math.max(1, parseInt(e.target.value || "1", 10)) })} />
+              <span className="flex justify-center"><Checkbox checked={!!g.partial} onCheckedChange={(c) => setIng(k, { partial: !!c })} aria-label={`Ingredient ${n} uses part of a unit`} /></span>
+              <span className="flex justify-center"><Checkbox checked={!!g.optional} onCheckedChange={(c) => setIng(k, { optional: !!c || undefined })} aria-label={`Ingredient ${n} is optional`} /></span>
+              {above && isHeading(above) ? <span /> : (
+                <Button variant="ghost" size="icon-xs" title="Add a subheading above" aria-label={`Add a subheading above ingredient ${n}`} onClick={() => addHeading(at)}>
+                  <HeadingIcon />
+                </Button>
+              )}
+              <Button variant="ghost" size="icon-xs" title="Remove ingredient" aria-label={`Remove ingredient ${n}`} onClick={() => removeLine(k)}>
                 <XIcon />
               </Button>
             </div>
-          ))}
-          <Button variant="outline" size="sm" className="self-start" onClick={() => set({ ingredients: [...draft.ingredients, { text: "", itemId: "", need: 1, buy: 1 }] })}>
-            <PlusIcon />
-            Add ingredient
-          </Button>
-          <span className="text-xs text-muted-foreground">"Needs" is how many whole units it uses. Tick part-used for a clove of garlic or some milk: Cooked it then asks if you finished it. Tick optional when the recipe works without it: it won't count as missing.</span>
+            {/* The end of a part that has another after it: the button at the foot only adds to the last one. */}
+            {next && isHeading(next) && (
+              <Button variant="ghost" size="sm" className="self-start px-0" onClick={() => insertAt(at + 1, { key: key(), ing: newIngredient() })}>
+                <PlusIcon />
+                Add ingredient here
+              </Button>
+            )}
+            </React.Fragment>
+            )
+          })}
+          <div className="flex gap-3">
+            <Button variant="outline" size="sm" onClick={() => insertAt(lines.length, { key: key(), ing: newIngredient() })}>
+              <PlusIcon />
+              Add ingredient
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => addHeading(lines.length)}>
+              <HeadingIcon />
+              Add subheading
+            </Button>
+          </div>
+          <span className="text-xs text-muted-foreground">"Needs" is how many whole units it uses. Tick part-used for a clove of garlic or some milk: Cooked it then asks if you finished it. Tick optional when the recipe works without it: it won't count as missing. H puts a subheading above an ingredient.</span>
         </section>
 
-        <Field label="Method" hint="One step per line.">
+        <Field label="Method" hint="One step per line. Start a line with # for a subheading, like # Sauce.">
           <Textarea value={method} onChange={(e) => setMethod(e.target.value)} className="min-h-40 border border-border p-3" />
         </Field>
         <Field label="My notes" hint="You can use markdown: **bold**, *italic*, # heading, - list, [link](https://…).">

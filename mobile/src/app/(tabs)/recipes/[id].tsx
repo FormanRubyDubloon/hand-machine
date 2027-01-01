@@ -7,10 +7,11 @@ import { ScrollView, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { isBulk, isWater, measureText, needOf, recipeInfo, type IngredientRow, type Recipe } from "../../../../../prototypes/pantry-app/src/model"
 import { minutesText } from "../../../../../prototypes/shared/src/pantry"
+import { byHeading } from "../../../../../prototypes/shared/src/subheadings"
 import { useStore } from "../../../data/store"
 import { addAllMissing, addIngredient, setIngredientQty, toggleWant } from "../../../logic/actions"
 import { phrase, plural } from "../../../logic/phrases"
-import { BackLink, Button, Caption, Display, IconButton, Label, Stepper } from "../../../ui/kit"
+import { BackLink, Button, Caption, Display, IconButton, Label, Stepper, Subheading } from "../../../ui/kit"
 import { RecipeNotes } from "../../../ui/recipe-notes"
 import { TimerStrip } from "../../../ui/timers"
 import { font, space, useColours } from "../../../ui/theme"
@@ -94,7 +95,10 @@ export default function RecipePage() {
         </View>
 
         <View style={{ borderTopWidth: 1, borderTopColor: c.line }}>
-          {info.rows.map((row, k) => {
+          {byHeading(info.rows.map((row, k) => ({ row, k })), (r) => r.row.ing.group).map((part, n) => (
+          <React.Fragment key={n}>
+          {part.heading && <Subheading style={{ paddingTop: 20, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: c.line }}>{part.heading}</Subheading>}
+          {part.rows.map(({ row, k }) => {
             const st = statusOf(row)
             const qty = onListFor(row, recipe)
             const label = row.item?.name.toLowerCase() ?? row.text
@@ -129,6 +133,8 @@ export default function RecipePage() {
               </View>
             )
           })}
+          </React.Fragment>
+          ))}
         </View>
 
         <View style={{ flexDirection: "row", gap: 10 }}>
@@ -159,12 +165,15 @@ export default function RecipePage() {
               change, 24 Nov 2026), so timers are started from the cooking view. */}
           <TimerStrip />
           {recipe.method.length ? recipe.method.map((step, k) => (
-            <View key={k} style={{ flexDirection: "row", gap: 12 }}>
+            <React.Fragment key={k}>
+            {!!recipe.methodGroups?.[k] && recipe.methodGroups[k] !== recipe.methodGroups[k - 1] && <Subheading style={{ paddingTop: k > 0 ? 10 : 0 }}>{recipe.methodGroups[k]}</Subheading>}
+            <View style={{ flexDirection: "row", gap: 12 }}>
               <Text style={{ width: 22, fontFamily: font.bold, fontSize: 17, lineHeight: 24, color: c.muted }}>{k + 1}</Text>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontFamily: font.regular, fontSize: 17, lineHeight: 24, color: c.ink }}>{step}</Text>
               </View>
             </View>
+            </React.Fragment>
           )) : <Caption>No method saved for this recipe.</Caption>}
         </View>
         <RecipeNotes notes={recipe.notes} />

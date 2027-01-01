@@ -17,7 +17,9 @@ import {
 import { href, navigate, type RecipesTab } from "../router"
 import { usePantry } from "../state"
 import { Eyebrow, ExpiryAlert, Field, NewPill, SidePanel, Stepper } from "../components"
+import { byHeading } from "../../../shared/src/subheadings"
 import { RecipeNotes } from "../recipe-notes"
+import { MethodSteps, Subheading } from "../recipe-parts"
 import { pluralise } from "./item-panel"
 import { RecipeEditor } from "./recipe-edit"
 import { ItemPicker } from "../link-picker"
@@ -312,20 +314,18 @@ export function RecipeBody({ recipe, tab, serves, setServes }: { recipe: Recipe;
           </div>
         </div>
         <div className="flex flex-col border-t border-border">
-          {info.rows.map((row, k) => <IngredientLine key={k} row={row} recipe={recipe} tab={tab} position={k} serves={serves} />)}
+          {byHeading(info.rows.map((row, k) => ({ row, k })), (r) => r.row.ing.group).map((part, n) => (
+            <React.Fragment key={n}>
+              {part.heading && <Subheading as="h3" className="border-b border-border px-3 pt-5 pb-2">{part.heading}</Subheading>}
+              {part.rows.map(({ row, k }) => <IngredientLine key={k} row={row} recipe={recipe} tab={tab} position={k} serves={serves} />)}
+            </React.Fragment>
+          ))}
         </div>
         {info.rows.some((r) => r.status === "some") && <span className="text-xs text-muted-foreground">A light tick means there's an open pack. The app doesn't measure what's left in it.</span>}
       </section>
       <section className="flex flex-col gap-3">
         <Eyebrow className="text-foreground">Method</Eyebrow>
-        <ol className="flex flex-col gap-4">
-          {recipe.method.map((step, k) => (
-            <li key={k} className="flex gap-4">
-              <span className="flex size-7 shrink-0 items-center justify-center border border-primary text-xs font-semibold">{k + 1}</span>
-              <span className="type-lead text-[15px] leading-relaxed">{step}</span>
-            </li>
-          ))}
-        </ol>
+        <MethodSteps recipe={recipe} as="h3" />
         <RecipeNotes notes={recipe.notes} />
       </section>
     </div>
