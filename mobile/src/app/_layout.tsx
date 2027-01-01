@@ -8,6 +8,7 @@ import * as React from "react"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 import { StoreProvider, useStore } from "../data/store"
+import { SpendingProvider } from "../data/spending"
 import { WhereProvider } from "../data/where"
 import { ConflictDialog } from "../ui/conflict"
 import { TimerAlarm } from "../ui/timer-alarm"
@@ -23,7 +24,9 @@ export default function Root() {
       <SafeAreaProvider>
         <StoreProvider>
           <WhereProvider>
-            <App />
+            <SpendingProvider>
+              <App />
+            </SpendingProvider>
           </WhereProvider>
         </StoreProvider>
       </SafeAreaProvider>
@@ -55,6 +58,7 @@ function App() {
           <Stack.Screen name="list-item/[id]" options={{ ...full, contentStyle: { backgroundColor: c.focus.bg } }} />
           <Stack.Screen name="aisles" options={full} />
           <Stack.Screen name="search" options={full} />
+          <Stack.Screen name="spending" options={full} />
           <Stack.Screen name="add" options={sheet} />
           <Stack.Screen name="add-to-pantry" options={sheet} />
           <Stack.Screen name="aisle" options={sheet} />

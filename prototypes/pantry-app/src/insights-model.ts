@@ -140,8 +140,9 @@ export function insights(rows: FactRow[], items: Items, period: Period, now = ne
   // The last eight weeks, this one last.
   const thisWeek = periodStart("week", now)
   const weeks = Array.from({ length: 8 }, (_, n) => {
-    const start = new Date(thisWeek.getTime() - (7 - n) * 7 * DAY)
-    const end = new Date(start.getTime() + 7 * DAY)
+    // By date, not by hours: weeks across a clock change would start at 23:00 the day before.
+    const monday = (weeksOn: number) => new Date(thisWeek.getFullYear(), thisWeek.getMonth(), thisWeek.getDate() - (7 - weeksOn) * 7)
+    const [start, end] = [monday(n), monday(n + 1)]
     return { start: start.toISOString(), pence: spend(all.filter((f): f is Bought => f.kind === "bought" && between(f.at, start, end))) }
   })
   const firstAt = all.length ? all.reduce((a, f) => (f.at < a ? f.at : a), all[0].at) : null
