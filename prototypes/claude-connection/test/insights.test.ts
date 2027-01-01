@@ -1,7 +1,7 @@
 // Insights (27 Nov 2026): the facts a change leaves on its History entry, and the sums Home's Insights view shows.
 import { describe, expect, it } from "vitest"
 import { factsOf, normalise, type Item } from "../../pantry-app/src/model"
-import { correction, editOf, firstSpendMonth, insights, paceText, periodStart, spending, type FactRow } from "../../pantry-app/src/insights-model"
+import { correction, editOf, firstSpendMonth, insights, paceText, periodStart, spending, unbought, type FactRow } from "../../pantry-app/src/insights-model"
 
 const item = (over: Partial<Item> = {}): Item =>
   normalise({ id: "eggs", name: "Eggs", type: "counted", target: 6, inStock: 6, categoryId: "dairy", where: [], price: 30, ...over })
@@ -228,6 +228,43 @@ describe("spending, for History's Spending tab", () => {
       const milk = buy("m", on(3), "milk", 1)
       expect(spending([milk, fix([milk], "c", { each: 145 }, "milk")], items, dec)).toMatchObject({ pence: 145, unpriced: 0 })
       expect(lineIn([milk, fix([milk], "c", { storeId: null }, "milk")], "milk").storeId).toBeNull()
+    })
+  })
+
+  describe("a pack that was never in the pantry", () => {
+    const now = new Date(2026, 11, 31, 12)
+    const drop = (rows: FactRow[], id = "u", openedAt?: string): FactRow => ({ id, at: on(20), facts: [unbought(rows, items, "eggs", openedAt)!.fact] })
+    const older = buy("1", on(3, 10), "eggs", 1, 150, { storeId: "sains" })
+    const newer = buy("2", on(8, 10), "eggs", 2, 320, { storeId: "tesco", shopId: "a" })
+
+    it("takes one off the newest purchase, and undoing it puts it back", () => {
+      const u = drop([older, newer])
+      expect(spending([older, newer, u], items, dec).pence).toBe(310)
+      expect(insights([older, newer, u], items, "month", now).spent.pence).toBe(310)
+      expect(spending([older, newer, { ...u, undone: true }], items, dec).pence).toBe(470)
+    })
+
+    it("leaves nothing of a purchase of one, and the next delete moves to the one before", () => {
+      const a = drop([older, newer], "a")
+      const b = { ...drop([older, newer, a], "b"), at: on(21) }
+      const left = spending([older, newer, a, b], items, dec)
+      expect(left.days).toHaveLength(1)
+      expect(left.pence).toBe(150)
+      expect(insights([older, newer, a, b], items, "month", now)).toMatchObject({ shops: { count: 0 }, spent: { pence: 150, unpriced: 0 } })
+      const c = { ...drop([older, newer, a, b], "c"), at: on(22) }
+      expect(spending([older, newer, a, b, c], items, dec)).toMatchObject({ pence: 0, days: [] })
+      expect(unbought([older, newer, a, b, c], items, "eggs")).toBeNull()
+    })
+
+    it("skips purchases made after the pack was opened, and does nothing with none recorded", () => {
+      expect(unbought([older, newer], items, "eggs", "2026-12-05")).toMatchObject({ pence: 150, fact: { of: ["1"] } })
+      expect(unbought([newer], items, "eggs", "2026-12-05")).toBeNull()
+      expect(unbought([newer], items, "milk")).toBeNull()
+    })
+
+    it("takes one with no price first, leaving the total alone", () => {
+      const rows = [older, buy("3", on(3, 11), "eggs", 1, undefined, { storeId: "sains" })]
+      expect(unbought(rows, items, "eggs")).toMatchObject({ pence: 0, fact: { qty: 1, pence: 150 } })
     })
   })
 })

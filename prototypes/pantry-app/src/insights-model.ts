@@ -297,6 +297,36 @@ export function spending(rows: FactRow[], items: Items, month: Date): Spending {
 /** What you can put right about a purchase. `day` is YYYY-MM-DD, local; `each` is the price of one, or none. `unit` is as in Corrected. */
 export type PurchaseEdit = { storeId: string | null; day: string; qty: number; each?: number; unit?: Corrected["unit"] }
 
+/**
+ * For a pack that was never in the pantry (1 Jan 2027): a correction that takes one off the newest purchase of the item
+ * still standing, or null when none was recorded. Stock isn't tied to purchases, so the newest is a best guess; a pack
+ * opened on `openedAt` can't have been bought after that day. Nothing already written is changed.
+ */
+export function unbought(rows: FactRow[], items: Items, itemId: string, openedAt?: string | null): { fact: Corrected; pence: number } | null {
+  const months = new Set(factsIn(rows).filter((f) => f.kind === "bought" && f.itemId === itemId).map((f) => periodStart("month", new Date(f.at)).getTime()))
+  const found = [...months]
+    .flatMap((m) => spending(rows, items, new Date(m)).days)
+    .flatMap((d) => d.trips.flatMap((t) => t.lines.map((line) => ({ line, storeId: t.storeId }))))
+    .filter(({ line }) => line.itemId === itemId && line.qty > 0 && (!openedAt || dayOf(line.at) <= openedAt))
+    .sort((a, b) => Date.parse(b.line.at) - Date.parse(a.line.at))[0]
+  if (!found) return null
+  const { line, storeId } = found
+  // One with no price goes first: it had nothing counted for it.
+  const pence = line.unpriced ? 0 : Math.round(line.pence / line.qty)
+  const qty = line.qty - 1
+  const left = line.pence - pence
+  return {
+    pence,
+    fact: {
+      kind: "corrected", itemId, of: [...new Set(line.entries)], on: line.at, qty, storeId,
+      // With none left there's nothing bought, so no total and no shop to count.
+      ...(qty && left ? { pence: left, ...(line.estimate ? { estimate: true } : {}) } : {}),
+      ...(qty && line.shopId ? { shopId: line.shopId } : {}),
+      ...(line.unit !== undefined ? { unit: line.unit } : {}),
+    },
+  }
+}
+
 const two = (n: number) => String(n).padStart(2, "0")
 /** A time's local day, for a date field. */
 export const dayOf = (at: string) => {

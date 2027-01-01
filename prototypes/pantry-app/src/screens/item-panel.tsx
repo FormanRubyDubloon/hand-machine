@@ -3,7 +3,7 @@
 // and saves on Add item. Edit shows the units first, folds every other detail into rows (one open
 // at a time) and saves each change as it's made. PAN-17 (merge) opens over Edit.
 import * as React from "react"
-import { ArrowLeftRightIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, MinusIcon, PlusIcon, ShoppingCartIcon, XIcon } from "lucide-react"
+import { ArrowLeftRightIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, MinusIcon, PlusIcon, ShoppingCartIcon, Trash2Icon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -857,7 +857,7 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
   const [confirmDelete, setConfirmDelete] = React.useState(false)
   const [merge, setMerge] = React.useState(false)
   const [editing, setEditing] = React.useState<{ index: number; value: string } | null>(null)
-  const [notice, setNotice] = React.useState<{ text: string; undo?: Unit } | null>(null)
+  const [notice, setNotice] = React.useState<{ text: string; undo?: Unit; entryId?: string } | null>(null)
   const [stockNote, setStockNote] = React.useState("")
   // Bulk → Counted keeps which packs were open, so switching back restores them.
   const [wasOpen, setWasOpen] = React.useState<Pick<Item, "open" | "openedAt"> | null>(null)
@@ -907,7 +907,19 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
     save({ ...withUnits(i, rest), uses: (i.uses ?? 0) + 1 }, { title: bulk ? `Finished a ${one} of ${lower(i.name)}` : `Used ${amountOf(i, 1)}`, merge: false })
     setNotice({ text: `${name} ${bulk ? "finished" : "used"}.`, undo: u })
   }
+  // Never had it (1 Jan 2027): gone without counting as used.
+  const removeUnit = (k: number) => {
+    setEditing(null)
+    const gone = actions.deleteUnit(i.id, k)
+    if (!gone) return
+    setSavedOnce(true)
+    setNotice({ text: `${unitLabel(k)} deleted, not counted as used.${gone.pence ? ` ${money(gone.pence)} came off Spending.` : ""}`, entryId: gone.entryId })
+  }
   const undoRemove = () => {
+    if (notice?.entryId) {
+      actions.undo(notice.entryId)
+      return setNotice(null)
+    }
     if (!notice?.undo) return
     save(withUnits(i, [...units, notice.undo]), { title: `Put back ${amountOf(i, 1)}`, merge: false })
     setNotice(null)
@@ -950,6 +962,8 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
   const priceSummary = i.price ? `${money(i.price)}${i.priceEstimate ? " (estimate)" : ""}` : "No price"
   const usedIn = recipesUsing(db.recipes, i.id)
   const last = db.history.find((h) => h.itemIds?.includes(i.id))
+  // Undoing a delete puts the whole item back as it was, so only while it's the item's last change.
+  const canUndo = notice?.undo || (notice?.entryId && last?.id === notice.entryId)
   const sortHint = n > 1 ? (bulk ? "Open first, then soonest use-by" : hasUseBy ? "Soonest use-by first" : "") : ""
   const soon = (iso: string) => daysUntil(iso) <= 14
   const weeks = i.useWithinWeeks ?? 0
@@ -1090,6 +1104,9 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
                       <button type="button" aria-label={`${actLabel}: ${name}`} onClick={() => act(k)} className={cn("h-9 shrink-0 rounded-[4px] border border-primary bg-background px-3.5 text-xs font-semibold tracking-[0.1em] uppercase hover:bg-muted", focus)}>
                         {actLabel}
                       </button>
+                      <button type="button" aria-label={`Delete ${name}, never had it`} title="Delete: never had it" onClick={() => removeUnit(k)} className={cn("-mr-2.5 -ml-1 flex size-9 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-destructive", focus)}>
+                        <Trash2Icon aria-hidden className="size-4" />
+                      </button>
                     </li>
                   )
                 })}
@@ -1112,13 +1129,13 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
               </label>
             )}
             <div className="flex min-h-10 items-center justify-between gap-3">
-              <button type="button" onClick={addUnit} className={cn(quietButton, "inline-flex items-center gap-2", focus)}>
+              <button type="button" onClick={addUnit} className={cn(quietButton, "inline-flex shrink-0 items-center gap-2", focus)}>
                 <PlusIcon aria-hidden className="size-3.5" />
                 {i.unit ? `Add a ${one}` : "Add one"}
               </button>
               <span role="status" className="flex items-center gap-2.5 text-right text-[13px] text-muted-foreground">
                 {notice?.text}
-                {notice?.undo && <button type="button" className={cn("text-[13px] font-semibold text-foreground underline", focus)} onClick={undoRemove}>Undo</button>}
+                {canUndo && <button type="button" className={cn("text-[13px] font-semibold text-foreground underline", focus)} onClick={undoRemove}>Undo</button>}
               </span>
             </div>
           </section>

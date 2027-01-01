@@ -11,11 +11,12 @@ import {
   syncHistory, syncRecipes, syncStores,
 } from "./sync"
 import { deleteCategories } from "../../shared/src/pantry-remote"
+import { unbought } from "./insights-model"
 import { keepOneOff, swapOneOff } from "./one-off"
 import { href } from "./router"
 import type { CategoryColour, CategoryIcon } from "../../shared/src/category-look"
 import {
-  amountOf, cap, factsOf, hasTag, haveText, tagsOf, withAisle, withTags, unitText, nameList, isBulk, isToday, lower, needOf, normalise, openUnit, plural, settle, todayIso, unitsOf, withStock, withUnits,
+  amountOf, cap, factsOf, hasTag, haveText, tagsOf, withAisle, withTags, unitText, nameList, isBulk, isToday, lower, money, needOf, normalise, openUnit, plural, settle, todayIso, unitsOf, withStock, withUnits,
   type Corrected, type Fact, type Counts, type Db, type HistoryEntry, type Item, type Items, type Recipe, type Snapshot, type Store, type Who,
 } from "./model"
 
@@ -294,6 +295,24 @@ function usePantryState() {
       commit((s) => edit(s, id, (x) => openUnit(x).item), {
         title: `Opened a ${i.unit?.[0] ?? "pack"} of ${lower(i.name)}`, detail: stockDetail(id), itemIds: [id],
       })
+    },
+
+    /**
+     * Deletes one unit that was never in the pantry (1 Jan 2027, Isaac): not used, not thrown out, and one comes off
+     * the item's newest purchase in Spending. `index` is its place in unitsOf. Returns the History entry and what
+     * came off, for the panel's notice.
+     */
+    deleteUnit(id: string, index: number): { entryId: string; pence: number } | undefined {
+      const i = ref.current.items[id]
+      const unit = i && unitsOf(i)[index]
+      if (!unit) return
+      const off = unbought(ref.current.db.history, ref.current.items, id, unit.openedAt)
+      const pence = off?.pence ?? 0
+      const entryId = commit((s) => edit(s, id, (x) => withUnits(x, unitsOf(x).filter((_, k) => k !== index))), {
+        title: `Deleted ${amountOf(i, 1)}`, detail: `Never in the pantry, so not counted as used${pence ? ` · ${money(pence)} off Spending` : ""}`,
+        itemIds: [id], facts: off ? [off.fact] : undefined,
+      })
+      return { entryId, pence }
     },
 
     /**
