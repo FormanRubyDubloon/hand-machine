@@ -233,7 +233,7 @@ describe("spending, for History's Spending tab", () => {
 
   describe("a pack that was never in the pantry", () => {
     const now = new Date(2026, 11, 31, 12)
-    const drop = (rows: FactRow[], id = "u", openedAt?: string): FactRow => ({ id, at: on(20), facts: [unbought(rows, items, "eggs", openedAt)!.fact] })
+    const drop = (rows: FactRow[], id = "u", openedAt?: string): FactRow => ({ id, at: on(20), facts: [unbought(rows, items, "eggs", { openedAt })!.fact] })
     const older = buy("1", on(3, 10), "eggs", 1, 150, { storeId: "sains" })
     const newer = buy("2", on(8, 10), "eggs", 2, 320, { storeId: "tesco", shopId: "a" })
 
@@ -257,9 +257,19 @@ describe("spending, for History's Spending tab", () => {
     })
 
     it("skips purchases made after the pack was opened, and does nothing with none recorded", () => {
-      expect(unbought([older, newer], items, "eggs", "2026-12-05")).toMatchObject({ pence: 150, fact: { of: ["1"] } })
-      expect(unbought([newer], items, "eggs", "2026-12-05")).toBeNull()
+      expect(unbought([older, newer], items, "eggs", { openedAt: "2026-12-05" })).toMatchObject({ pence: 150, fact: { of: ["1"] } })
+      expect(unbought([newer], items, "eggs", { openedAt: "2026-12-05" })).toBeNull()
       expect(unbought([newer], items, "milk")).toBeNull()
+    })
+
+    it("takes several off at once, newest first, and a later edit or delete still adds up", () => {
+      const two: FactRow = { id: "u", at: on(20), facts: [unbought([older, newer, buy("3", on(9), "eggs", 1, 170, { storeId: "tesco" })], items, "eggs", { count: 2 })!.fact] }
+      const rows = [older, newer, buy("3", on(9), "eggs", 1, 170, { storeId: "tesco" }), two]
+      expect(spending(rows, items, dec).pence).toBe(310) // 150 + one of the two at 160
+      expect(unbought(rows, items, "eggs", { count: 9 })).toMatchObject({ pence: 310, fact: { qty: 0 } })
+      const all: FactRow = { id: "v", at: on(21), facts: [unbought(rows, items, "eggs", { count: 9 })!.fact] }
+      expect(spending([...rows, all], items, dec)).toMatchObject({ pence: 0, days: [] })
+      expect(spending([...rows, { ...all, undone: true }], items, dec).pence).toBe(310)
     })
 
     it("takes one with no price first, leaving the total alone", () => {

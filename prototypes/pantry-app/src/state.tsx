@@ -299,18 +299,31 @@ function usePantryState() {
     },
 
     /**
-     * Deletes one unit that was never in the pantry (1 Jan 2027, Isaac): not used, not thrown out, and one comes off
-     * the item's newest purchase in Spending. `index` is its place in unitsOf. Returns the History entry and what
-     * came off, for the panel's notice.
+     * The stepper on the item panel's shared row (1 Jan 2027): one undated unit more (bought today) or fewer (used).
+     * Units with a date are left alone, unlike setStock, which uses the soonest date first.
      */
-    deleteUnit(id: string, index: number): { entryId: string; pence: number } | undefined {
+    stepUndated(id: string, by: 1 | -1) {
+      commit((s) => edit(s, id, (x) => {
+        const units = unitsOf(x)
+        if (by > 0) return { ...withUnits(x, [...units, { open: false, useBy: null, openedAt: null }]), entries: settle(x.entries, 1), boughtAt: todayIso() }
+        // Undated units sort last.
+        return units.length && !units[units.length - 1].useBy ? { ...withUnits(x, units.slice(0, -1)), uses: (x.uses ?? 0) + 1 } : x
+      }), { title: stockTitle(id), detail: stockDetail(id), itemIds: [id], key: `stock:${id}` })
+    },
+
+    /**
+     * Deletes units that were never in the pantry (1 Jan 2027, Isaac): not used, not thrown out, and as many come off
+     * the item's newest purchases in Spending. `indexes` are their places in unitsOf. Returns the History entry and
+     * what came off, for the panel's notice.
+     */
+    deleteUnits(id: string, indexes: number[]): { entryId: string; pence: number } | undefined {
       const i = ref.current.items[id]
-      const unit = i && unitsOf(i)[index]
-      if (!unit) return
-      const off = unbought(ref.current.db.history, ref.current.items, id, unit.openedAt)
+      const gone = i ? unitsOf(i).filter((_, k) => indexes.includes(k)) : []
+      if (!gone.length) return
+      const off = unbought(ref.current.db.history, ref.current.items, id, { count: gone.length, openedAt: gone.length === 1 ? gone[0].openedAt : null })
       const pence = off?.pence ?? 0
-      const entryId = commit((s) => edit(s, id, (x) => withUnits(x, unitsOf(x).filter((_, k) => k !== index))), {
-        title: `Deleted ${amountOf(i, 1)}`, detail: `Never in the pantry, so not counted as used${pence ? ` · ${money(pence)} off Spending` : ""}`,
+      const entryId = commit((s) => edit(s, id, (x) => withUnits(x, unitsOf(x).filter((_, k) => !indexes.includes(k)))), {
+        title: `Deleted ${amountOf(i, gone.length)}`, detail: `Never in the pantry, so not counted as used${pence ? ` · ${money(pence)} off Spending` : ""}`,
         itemIds: [id], facts: off ? [off.fact] : undefined,
       })
       return { entryId, pence }

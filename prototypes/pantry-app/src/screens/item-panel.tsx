@@ -856,6 +856,7 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
   const [nameDraft, setNameDraft] = React.useState("")
   const [menuOpen, setMenuOpen] = React.useState(false)
   const [confirmDelete, setConfirmDelete] = React.useState(false)
+  const [confirmAlike, setConfirmAlike] = React.useState(false)
   const [merge, setMerge] = React.useState(false)
   const [editing, setEditing] = React.useState<{ index: number; value: string } | null>(null)
   const [notice, setNotice] = React.useState<{ text: string; undo?: Unit; entryId?: string } | null>(null)
@@ -893,12 +894,10 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
     ? "None in stock"
     : [cap(unitText2(i, n)), openN ? `${openN} open` : null, hasUseBy && soonestDate ? `soonest use by ${dayText(soonestDate)}` : null].filter(Boolean).join(" · ")
 
-  // Counted units with no use-by date are all the same, so they share one row (1 Jan 2027, Isaac). One being given a
-  // date gets its own row, as do dated ones; Bulk packs always do.
+  // Counted units with no use-by date are all the same, so they share one row with a stepper (1 Jan 2027, Isaac),
+  // even when there's one left. One being given a date gets its own row, as do dated ones; Bulk packs always do.
   const alike = bulk ? [] : units.flatMap((u, k) => (u.useBy || editing?.index === k ? [] : [k]))
-  const grouped = alike.length > 1
-  const inGroup = (k: number) => grouped && alike.includes(k)
-  const unitLabel = (k: number) => (inGroup(k) ? `1 ${one}` : `${cap(one)} ${k + 1}`)
+  const unitLabel = (k: number) => `${cap(one)} ${k + 1}`
   const act = (k: number) => {
     const u = units[k]
     const name = unitLabel(k)
@@ -913,13 +912,21 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
     save({ ...withUnits(i, rest), uses: (i.uses ?? 0) + 1 }, { title: bulk ? `Finished ${withA(one)} of ${lower(i.name)}` : `Used ${amountOf(i, 1)}`, merge: false })
     setNotice({ text: `${name} ${bulk ? "finished" : "used"}.`, undo: u })
   }
-  // Never had it (1 Jan 2027): gone without counting as used.
-  const removeUnit = (k: number) => {
+  const stepAlike = (next: number) => {
+    const by = next > alike.length ? 1 : -1
     setEditing(null)
-    const gone = actions.deleteUnit(i.id, k)
+    actions.stepUndated(i.id, by)
+    setSavedOnce(true)
+    setNotice({ text: by > 0 ? `1 ${one} added.` : `1 ${one} used.` })
+  }
+  // Never had them (1 Jan 2027): gone without counting as used. The shared row goes as a whole, after a question.
+  const removeUnits = (ks: number[], name: string) => {
+    setEditing(null)
+    setConfirmAlike(false)
+    const gone = actions.deleteUnits(i.id, ks)
     if (!gone) return
     setSavedOnce(true)
-    setNotice({ text: `${unitLabel(k)} deleted, not counted as used.${gone.pence ? ` ${money(gone.pence)} came off Spending.` : ""}`, entryId: gone.entryId })
+    setNotice({ text: `${name} deleted, not counted as used.${gone.pence ? ` ${money(gone.pence)} came off Spending.` : ""}`, entryId: gone.entryId })
   }
   const undoRemove = () => {
     if (notice?.entryId) {
@@ -1070,14 +1077,15 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
             {n > 0 ? (
               <ul className="border-t border-border">
                 {units.map((u, k) => {
-                  // The shared row is drawn in the place of the first one in it, and its buttons act on that one.
-                  const group = inGroup(k)
+                  // The shared row is drawn in the place of the first one in it.
+                  const group = alike.includes(k)
                   if (group && k !== alike[0]) return null
-                  const name = unitLabel(k)
-                  const actLabel = bulk ? (u.open ? "Finished" : "Open it") : group ? "Used one" : "Used it"
+                  const several = alike.length > 1
+                  const name = group ? `${alike.length} ${several ? many : one}` : unitLabel(k)
+                  const actLabel = bulk ? (u.open ? "Finished" : "Open it") : "Used it"
                   return (
                     <li key={k} className="flex min-h-[60px] items-center gap-3 border-b border-border py-2">
-                      <span className="w-16 shrink-0 text-sm font-semibold">{group ? `${alike.length} ${many}` : name}</span>
+                      <span className="w-16 shrink-0 text-sm font-semibold">{group ? cap(several ? many : one) : name}</span>
                       {bulk && (
                         <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full border border-primary px-2 text-[10px] font-semibold tracking-[0.1em] uppercase", u.open ? "bg-primary text-primary-foreground" : "bg-background")}>
                           {u.open ? "Open" : "Full"}
@@ -1106,14 +1114,24 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
                             onClick={() => setEditing({ index: k, value: u.useBy ?? "" })}
                             className={cn("border-b border-dashed border-[var(--line-strong)] py-1 text-left text-sm", u.useBy ? "text-foreground" : "text-muted-foreground", u.useBy && soon(u.useBy) && "font-bold", focus)}
                           >
-                            {u.useBy ? `Use by ${dayText(u.useBy)}` : group ? "Set use-by date for one" : "Set use-by date"}
+                            {u.useBy ? `Use by ${dayText(u.useBy)}` : group && several ? "Set use-by date for one" : "Set use-by date"}
                           </button>
                         )}
                       </div>
-                      <button type="button" aria-label={`${actLabel}: ${name}`} onClick={() => act(k)} className={cn("h-9 shrink-0 rounded-[4px] border border-primary bg-background px-3.5 text-xs font-semibold tracking-[0.1em] uppercase hover:bg-muted", focus)}>
-                        {actLabel}
-                      </button>
-                      <button type="button" aria-label={`Delete ${name}, never had it`} title="Delete: never had it" onClick={() => removeUnit(k)} className={cn("-mr-2.5 -ml-1 flex size-9 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-destructive", focus)}>
+                      {group ? (
+                        <Counter value={alike.length} onChange={stepAlike} label={`${cap(many)} with no use-by date`} less={`Used 1 ${one}`} more={`Add 1 ${one}`} />
+                      ) : (
+                        <button type="button" aria-label={`${actLabel}: ${name}`} onClick={() => act(k)} className={cn("h-9 shrink-0 rounded-[4px] border border-primary bg-background px-3.5 text-xs font-semibold tracking-[0.1em] uppercase hover:bg-muted", focus)}>
+                          {actLabel}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`Delete ${name}, never had ${group && several ? "them" : "it"}`}
+                        title={group && several ? "Delete all: never had them" : "Delete: never had it"}
+                        onClick={() => (group && several ? setConfirmAlike(true) : removeUnits([k], name))}
+                        className={cn("-mr-2.5 -ml-1 flex size-9 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-destructive", focus)}
+                      >
                         <Trash2Icon aria-hidden className="size-4" />
                       </button>
                     </li>
@@ -1304,6 +1322,20 @@ function EditPanel({ item, onClose, onDeleted }: { item?: Item; onClose: () => v
         </div>
       </PanelShell>
       <MergeDialog open={merge} onOpenChange={setMerge} keepId={i.id} onDone={onClose} />
+      <Dialog open={confirmAlike} onOpenChange={setConfirmAlike}>
+        <DialogContent className="gap-6 p-8 sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="text-[22px]">Delete {alike.length} {many}?</DialogTitle>
+            <DialogDescription>
+              Delete them if you never had them. They won't count as used, and any recorded as bought come off Spending, newest first.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmAlike(false)}>Keep them</Button>
+            <Button variant="destructive" onClick={() => removeUnits(alike, `${alike.length} ${many}`)}>Delete all {alike.length}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }
