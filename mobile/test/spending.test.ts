@@ -51,9 +51,13 @@ describe("the chart by month", () => {
     expect([0, 4, 5].map(s.name)).toEqual(["August", "Last month", "This month"])
     expect(s.from).toBe("Aug")
   })
-  it("compares months, and averages from the first one counted", () => {
+  it("compares months, and averages the finished ones from the first one counted", () => {
     expect([5, 4, 3].map(s.versus)).toEqual(["£30.00 less than last month", "£30.00 more than the month before", ""])
-    expect(s.average).toBe(2000)
+    // November and December; not January, which has only begun.
+    expect(s.average).toBe(2500)
+  })
+  it("has no average until a month has finished", () => {
+    expect(spendChart([row("a", now, 1000)], items, "month", now).average).toBe(0)
   })
 })
 

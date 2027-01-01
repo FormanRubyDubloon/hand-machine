@@ -1,7 +1,7 @@
 // Spending on the phone (Isaac, 1 Jan 2027): the chart on Home and the purchases by day behind it. The sums are the
 // web's own (prototypes/pantry-app/src/insights-model.ts), so both apps show the same figures. This adds what only the
 // phone needs. Pure, so it's tested (test/spending.test.ts).
-import { factsIn, insights, spending, type FactRow, type SpendTrip } from "../../../prototypes/pantry-app/src/insights-model"
+import { factsIn, finishedAverage, insights, spending, type FactRow, type SpendTrip } from "../../../prototypes/pantry-app/src/insights-model"
 import { money, shortDate } from "../../../prototypes/pantry-app/src/model"
 import type { PhoneState } from "../data/state"
 
@@ -34,7 +34,7 @@ const MONTHS = 6
 
 /**
  * The chart's bars, oldest first and the present week or month last, and the wording for the one picked. The average
- * leaves out months (and weeks, in Insights) before anything was counted.
+ * is of finished weeks or months only, as in the web's Insights.
  */
 export function spendChart(rows: FactRow[], items: PhoneState["items"], by: SpendBy, now = new Date()) {
   const i = insights(rows, items, by, now)
@@ -45,8 +45,7 @@ export function spendChart(rows: FactRow[], items: PhoneState["items"], by: Spen
       const from = start(MONTHS - 1 - n)
       return { start: from.toISOString(), pence: spending(rows, items, from).pence }
     })
-    const counted = bars.filter((_, n) => i.since && start(MONTHS - 2 - n).getTime() > Date.parse(i.since))
-    average = counted.length ? Math.round(counted.reduce((a, b) => a + b.pence, 0) / counted.length) : 0
+    average = finishedAverage(bars, i.since)
   }
   const last = bars.length - 1
   const monthOf = (n: number, month: "long" | "short") => new Date(bars[n].start).toLocaleDateString("en-GB", { month })
