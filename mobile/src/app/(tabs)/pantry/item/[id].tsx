@@ -1,6 +1,6 @@
 // A pantry item: its stock said plainly, then In stock and Minimum to keep as two matching steppers (Isaac's
-// change, 24 Nov 2026: they replace Used one, Used all, Add one and Add to the list), then its use-by date,
-// location, aisle, store and notes. The Used in list of recipes was removed at the same time.
+// change, 24 Nov 2026: they replace Used one, Used all, Add one and Add to the list), then the rest of its stock rules
+// in a folded row (src/ui/stock-rules.tsx, 1 Jan 2027), its use-by date, location, aisle, store and notes. The Used in list of recipes was removed at the same time.
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker"
 import { router, useLocalSearchParams } from "expo-router"
 import * as React from "react"
@@ -13,6 +13,7 @@ import { addOne, approve, openOne, setOpenLow, setLocation, setMin, setNotes, se
 import { expiryText, orList, stockStatus } from "../../../../logic/phrases"
 import { AisleField, BackLink, Body, Button, Caption, Chip, Display, Field, InfoBox, Label, Press, Stepper, Toggle } from "../../../../ui/kit"
 import { LOCATIONS } from "../../../../ui/locations"
+import { StockRules } from "../../../../ui/stock-rules"
 import { TagMark } from "../../../../ui/tags"
 import { font, radius, space, useColours } from "../../../../ui/theme"
 
@@ -68,7 +69,7 @@ export default function PantryItem() {
       <View style={{ paddingHorizontal: 12, paddingTop: 6 }}>
         <BackLink label="Back" onPress={() => router.back()} />
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 40, gap: 20 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 40, gap: 20 }} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
         <View style={{ gap: 6 }}>
           <Label>{[locationLabel(item.location), ...tags].join(" · ")}</Label>
           <Display size={32}>{item.name}</Display>
@@ -112,6 +113,8 @@ export default function PantryItem() {
             />
           )}
         </View>
+
+        <StockRules key={id} item={item} />
 
         <UseBy
           date={date}

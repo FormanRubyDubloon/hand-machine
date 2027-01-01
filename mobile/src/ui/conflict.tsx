@@ -2,6 +2,8 @@
 // choose. Names the field that clashed and when the other side changed it (handoff open question 7).
 import * as React from "react"
 import { Modal, Text, View } from "react-native"
+import { plural } from "../../../prototypes/pantry-app/src/model"
+import { sizeText } from "../../../prototypes/pantry-app/src/stock-rules"
 import { useStore } from "../data/store"
 import { FIELD_LABELS } from "../logic/merge"
 import { phrase, whenText } from "../logic/phrases"
@@ -17,6 +19,11 @@ function valueOf(item: Item, field: string, storeName: (id: string) => string) {
     case "target": return item.target > 0 ? `Minimum ${item.target}` : "Not a Staple"
     case "entries": return `${(item.entries ?? []).reduce((n, e) => n + e.qty, 0)} on the list`
     case "useBy": return (item.useBy ?? []).find(Boolean) ?? "No date"
+    case "type": return item.type === "bulk" ? "Bulk" : "Counted"
+    case "unit": return item.unit?.[0] ?? "No unit"
+    case "packSize": return sizeText(item) || "No size"
+    case "noExpiry": return item.noExpiry ? "No use-by dates" : "Has a use-by date"
+    case "useWithinWeeks": return item.useWithinWeeks ? plural(item.useWithinWeeks, "week") : "Off"
     default: {
       const v = (item as Record<string, unknown>)[field]
       return v === undefined || v === null || v === "" ? "Nothing" : typeof v === "object" ? JSON.stringify(v) : String(v)
