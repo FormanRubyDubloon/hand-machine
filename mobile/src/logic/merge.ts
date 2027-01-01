@@ -135,5 +135,6 @@ export function mergeItems(localRaw: Items, baseRaw: Items | null, remoteRaw: It
 export const FIELD_LABELS: Record<string, string> = {
   inStock: "stock", open: "open packs", target: "minimum", entries: "shopping list", name: "name", notes: "notes",
   categoryId: "tag", tagIds: "tags", aisleAt: "aisle", boughtAt: "bought date", location: "location", useBy: "use-by date", review: "New mark", ordered: "Ordered mark",
-  price: "price", unit: "unit", type: "type", where: "store",
+  price: "price", unit: "unit", type: "type", where: "store", packSize: "size",
+  noExpiry: "use-by setting", useWithinWeeks: "use-within time",
 }
