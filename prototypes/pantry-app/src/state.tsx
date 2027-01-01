@@ -290,17 +290,19 @@ function usePantryState() {
         title: `Finished ${withA(i.unit?.[0] ?? "pack")} of ${lower(i.name)}`, detail: stockDetail(id), itemIds: [id], counts: { as: "stock" },
       })
     },
-    openPack(id: string) {
+    /** Opens the unit at `index` in unitsOf, or the soonest one that isn't open. Returns the History entry and its new use-by, if that moved. */
+    openPack(id: string, index?: number): { entryId: string; movedTo: string | null } | undefined {
       const i = ref.current.items[id]
       if (!i || (i.open ?? 0) >= i.inStock) return
-      commit((s) => edit(s, id, (x) => openUnit(x).item), {
+      const entryId = commit((s) => edit(s, id, (x) => openUnit(x, index).item), {
         title: `Opened ${withA(i.unit?.[0] ?? "pack")} of ${lower(i.name)}`, detail: stockDetail(id), itemIds: [id],
       })
+      return { entryId, movedTo: openUnit(i, index).movedTo }
     },
 
     /**
-     * The stepper on a row of the item panel (1 Jan 2027): one more (bought today) or one fewer (used) of the units with
-     * that use-by date, or with none. setStock can't do this, as it always uses the soonest date first. `undo` puts one
+     * The stepper on a row of the item panel (1 Jan 2027): one more (bought today) or one fewer (used) of the unopened
+     * units with that use-by date, or with none. setStock can't do this, as it always uses the soonest date first. `undo` puts one
      * back after a tap on minus, so it isn't a use or a purchase.
      */
     stepUnits(id: string, useBy: string | null, by: 1 | -1, undo = false) {
@@ -310,7 +312,7 @@ function usePantryState() {
           const more = withUnits(x, [...units, { open: false, useBy, openedAt: null }])
           return undo ? { ...more, uses: Math.max(0, (x.uses ?? 0) - 1) } : { ...more, entries: settle(x.entries, 1), boughtAt: todayIso() }
         }
-        const k = units.findIndex((u) => u.useBy === useBy)
+        const k = units.findIndex((u) => !u.open && u.useBy === useBy)
         return k < 0 ? x : { ...withUnits(x, units.filter((_, j) => j !== k)), uses: (x.uses ?? 0) + 1 }
       }), { title: stockTitle(id), detail: stockDetail(id), itemIds: [id], key: `stock:${id}` })
     },
@@ -355,7 +357,7 @@ function usePantryState() {
      */
     saveItem(draft: Item, isNew: boolean, opts?: { key?: string; title?: string; detail?: string }) {
       const before = ref.current.items[draft.id]
-      commit(
+      return commit(
         (s) => {
           const bought = before ? draft.inStock - before.inStock : 0
           // More in stock (or a new item with some) is a purchase: today is its bought date, unless it was set by hand.

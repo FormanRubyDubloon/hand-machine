@@ -19,7 +19,7 @@ export const count = (i: Item, n: number) => (i.unit ? `${n} ${word(i, n)}` : St
 export function phrase(i: Item) {
   if (i.inStock <= 0) return "None left"
   const base = count(i, i.inStock)
-  const open = isBulk(i) ? Math.min(i.open ?? 0, i.inStock) : 0
+  const open = Math.min(i.open ?? 0, i.inStock)
   if (!open) return base
   const low = i.openLow ? ", running low" : ""
   if (open === i.inStock) return i.inStock === 1 ? `${base}, open${low}` : `${base}, all open${low}`

@@ -1,7 +1,7 @@
 // Every change the phone can make, as a pure function from one state to the next. The store (src/data/store.tsx)
 // runs them, saves the result, writes a History entry and syncs. Rules from intent.md and the PROTO-1 handoff.
 import {
-  aisleKey, cap, DEFAULT_AISLES, guessPlace, ingredientName, withAisle, isBulk, isListedItem, isStaple, needOf, normalise, openUnit, recipeInfo, withStock,
+  aisleKey, cap, DEFAULT_AISLES, fullOf, guessPlace, ingredientName, withAisle, isBulk, isListedItem, isStaple, needOf, normalise, openUnit, recipeInfo, sortDates, withStock,
   type AisleValue, type Category, type Item, type Items, type Location, type Recipe, type Store,
 } from "../../../prototypes/pantry-app/src/model"
 import { keepOneOff, swapOneOff } from "../../../prototypes/pantry-app/src/one-off"
@@ -139,7 +139,7 @@ export function removeFromList(s: PhoneState, id: string): PhoneState {
     const items = { ...s.items }
     delete items[id]
     next = { ...s, items }
-  } else next = edit(s, id, (x) => ({ ...x, entries: [], target: isStaple(x) ? Math.min(x.target, Math.max(0, x.inStock - (x.open && !x.openCounts ? x.open : 0))) : x.target }))
+  } else next = edit(s, id, (x) => ({ ...x, entries: [], target: isStaple(x) ? Math.min(x.target, fullOf(x)) : x.target }))
   const rows = { ...(next.shop?.rows ?? {}) }
   delete rows[id]
   return { ...next, shop: next.shop ? { ...next.shop, rows } : null }
@@ -344,7 +344,7 @@ export const setUseBy = (s: PhoneState, id: string, iso: string | null) =>
     const dates = [...(x.useBy ?? [])]
     if (dates.length === 0) dates.push(iso)
     else dates[0] = iso
-    return { ...x, useBy: dates.sort((a, b) => (a ?? "9").localeCompare(b ?? "9")), noExpiry: iso ? undefined : x.noExpiry }
+    return { ...x, useBy: sortDates(dates, x.open), noExpiry: iso ? undefined : x.noExpiry }
   })
 /** "Looks right, save it": it's no longer New. */
 export const approve = (s: PhoneState, id: string) => edit(s, id, (x) => ({ ...x, review: undefined }))

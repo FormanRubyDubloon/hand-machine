@@ -89,6 +89,7 @@ function toRecipe(r) {
     editedAt: r.edited_at
   };
 }
+var datesInPlace = (dates = []) => dates.slice(0, dates.findLastIndex((d) => !!d) + 1);
 var unitText = (u) => u?.[0] ?? null;
 var tagsKnown = (i, known) => (i.tagIds ?? (i.categoryId ? [i.categoryId] : [])).filter((t) => known.has(t));
 function toRow(i, knownCategories) {
@@ -110,7 +111,7 @@ function toRow(i, knownCategories) {
     price: i.price ?? null,
     price_is_estimate: i.price !== void 0 && !!i.priceEstimate,
     brand: i.brand ?? null,
-    use_by: i.noExpiry ? [] : (i.useBy ?? []).filter((d) => !!d),
+    use_by: i.noExpiry ? [] : datesInPlace(i.useBy),
     no_expiry: !!i.noExpiry,
     open_counts: !!i.openCounts,
     open_low: !!i.openLow,
@@ -118,7 +119,7 @@ function toRow(i, knownCategories) {
     store_ids: i.where ?? [],
     aisles: i.aisleAt ?? {},
     bought_at: i.boughtAt ?? null,
-    opened_at: (i.openedAt ?? []).filter((d) => !!d),
+    opened_at: datesInPlace(i.openedAt),
     one_off: !!i.oneOff,
     ordered: !!i.ordered,
     needs_review: !!i.review,
@@ -319,28 +320,28 @@ function amountOf(i, n) {
 function haveText(i, sep = " \xB7 ") {
   if (i.inStock === 0 && !i.unit) return "0";
   const base = unitText2(i, i.inStock);
-  if (!isBulk(i) || !i.open) return base;
+  if (!i.open) return base;
   return i.inStock === 1 ? `${base}${sep}open` : `${base}${sep}${i.open} open`;
 }
 function normalise(i) {
-  const open = isBulk(i) ? Math.min(i.open ?? 0, i.inStock) : void 0;
+  const open = isBulk(i) ? Math.min(i.open ?? 0, i.inStock) : Math.min(i.open ?? 0, i.inStock) || void 0;
   const want = i.noExpiry ? 0 : i.inStock;
   const dates = i.noExpiry ? [] : [...i.useBy ?? []].slice(0, want);
   while (dates.length < want) dates.push(null);
   const opened = [...i.openedAt ?? []].slice(0, open ?? 0);
   while (opened.length < (open ?? 0)) opened.push(null);
-  return { ...i, open, useBy: dates, openedAt: isBulk(i) ? opened : void 0, openLow: isBulk(i) && i.openLow && (open ?? 0) > 0 || void 0, review: i.review && i.inStock <= 0 ? true : void 0, ordered: i.ordered && needOf(i) > 0 ? true : void 0 };
+  return { ...i, open, useBy: dates, openedAt: isBulk(i) || open ? opened : void 0, openLow: isBulk(i) && i.openLow && (open ?? 0) > 0 || void 0, review: i.review && i.inStock <= 0 ? true : void 0, ordered: i.ordered && needOf(i) > 0 ? true : void 0 };
 }
 function withStock(i, n) {
   const next = Math.max(0, n);
   const dates = [...i.useBy ?? []];
   if (next < i.inStock) dates.splice(0, Math.min(dates.length, i.inStock - next));
   let open = i.open ?? 0;
-  if (isBulk(i) && next < i.inStock) open = Math.max(0, open - (i.inStock - next));
-  return normalise({ ...i, inStock: next, useBy: dates, open: isBulk(i) ? open : void 0, openedAt: i.openedAt?.slice(i.openedAt.length - open) });
+  if (next < i.inStock) open = Math.max(0, open - (i.inStock - next));
+  return normalise({ ...i, inStock: next, useBy: dates, open, openedAt: i.openedAt?.slice(i.openedAt.length - open) });
 }
 function unitsOf(i) {
-  const open = isBulk(i) ? Math.min(i.open ?? 0, i.inStock) : 0;
+  const open = Math.min(i.open ?? 0, i.inStock);
   return Array.from({ length: i.inStock }, (_, k) => ({
     open: k < open,
     useBy: i.noExpiry ? null : i.useBy?.[k] ?? null,
@@ -349,17 +350,17 @@ function unitsOf(i) {
 }
 var byUseBy = (a, b) => (a.useBy ?? "9999").localeCompare(b.useBy ?? "9999");
 function withUnits(i, units) {
-  const bulk = isBulk(i);
-  const sorted = [...units].sort((a, b) => (bulk ? Number(b.open) - Number(a.open) : 0) || byUseBy(a, b));
-  const open = bulk ? sorted.filter((u) => u.open).length : void 0;
+  const sorted = [...units].sort((a, b) => Number(b.open) - Number(a.open) || byUseBy(a, b));
+  const open = sorted.filter((u) => u.open).length;
   return normalise({
     ...i,
     inStock: sorted.length,
     open,
     useBy: i.noExpiry ? [] : sorted.map((u) => u.useBy),
-    openedAt: bulk ? sorted.slice(0, open).map((u) => u.openedAt) : void 0
+    openedAt: sorted.slice(0, open).map((u) => u.openedAt)
   });
 }
+var sortDates = (dates, open = 0) => [...dates.slice(0, open), ...dates.slice(open).sort((a, b) => (a ?? "9999").localeCompare(b ?? "9999"))];
 var addDays = (iso, days) => {
   const [y, m, d] = iso.split("-").map(Number);
   const t = new Date(Date.UTC(y, m - 1, d + days));
@@ -367,7 +368,7 @@ var addDays = (iso, days) => {
 };
 function openedUseBy(i, printed, today = todayIso()) {
   if (i.noExpiry) return null;
-  if (!i.useWithinWeeks) return printed;
+  if (!isBulk(i) || !i.useWithinWeeks) return printed;
   const limit = addDays(today, i.useWithinWeeks * 7);
   return !printed || limit < printed ? limit : printed;
 }
@@ -375,7 +376,7 @@ function openUnit(i, index) {
   const units = unitsOf(i);
   const k = index ?? units.findIndex((u2) => !u2.open);
   const u = units[k];
-  if (!isBulk(i) || !u || u.open) return { item: i, movedTo: null };
+  if (!u || u.open) return { item: i, movedTo: null };
   const today = todayIso();
   const useBy = openedUseBy(i, u.useBy, today);
   units[k] = { open: true, useBy, openedAt: today };
@@ -398,7 +399,7 @@ var DAY = 864e5;
 var startOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 var daysUntil = (iso) => Math.round((startOf(new Date(iso)) - startOf(/* @__PURE__ */ new Date())) / DAY);
 var todayIso = () => new Date(Date.now() - (/* @__PURE__ */ new Date()).getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-var soonest = (i) => i.inStock > 0 && !i.noExpiry ? (i.useBy ?? []).find((d) => !!d) ?? null : null;
+var soonest = (i) => i.inStock > 0 && !i.noExpiry ? [...i.useBy ?? []].filter((d) => !!d).sort()[0] ?? null : null;
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 var money = (pence) => `\xA3${(pence / 100).toFixed(2)}`;
 var lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -802,7 +803,6 @@ function isoDate(v) {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new ToolError(`Dates are YYYY-MM-DD, not "${String(v)}".`);
   return s;
 }
-var byDate = (a, b) => a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1;
 var stockDetail = (i) => `${cap(haveText(i))} left${needOf(i) > 0 && isStaple(i) ? " \xB7 below minimum, on the list" : ""}`;
 var confirmed = { type: "boolean", description: "true only after the user has agreed to this change in the chat." };
 var itemRef = { type: "string", description: "The item's id (from search_pantry), or its exact name." };
@@ -952,7 +952,7 @@ var tools = [
         if (filter === "no_price") return !i.price;
         if (filter === "estimated_price") return !!i.price && !!i.priceEstimate;
         if (filter === "use_soon") {
-          const d = (i.useBy ?? []).find((x) => !!x);
+          const d = soonest(i);
           return i.inStock > 0 && !!d && (new Date(d).getTime() - Date.now()) / 864e5 <= 7;
         }
         return true;
@@ -1184,7 +1184,7 @@ ${list.map(({ recipe }) => recipeLine(recipe, data.items)).join("\n")}`;
       const old = [...i.useBy ?? []].slice(0, i.inStock);
       while (old.length < i.inStock) old.push(null);
       const fresh = Array.from({ length: amount }, (_, n) => dates[n] ?? null);
-      const next = { ...withStock(i, i.inStock + amount), useBy: [...old, ...fresh].sort(byDate), entries: settle(i.entries, amount), boughtAt: ctx.now().toISOString().slice(0, 10) };
+      const next = { ...withStock(i, i.inStock + amount), useBy: sortDates([...old, ...fresh], i.open), entries: settle(i.entries, amount), boughtAt: ctx.now().toISOString().slice(0, 10) };
       await commit(ctx, { items: [next], title: `Added ${amountOf(i, amount)}`, detail: stockDetail(normalise(next)), itemIds: [i.id], counts: { as: "stock" } });
       return `Done. ${itemLine(ctx.data.items[i.id], ctx.data.categories, ctx.data.stores)}`;
     }
@@ -1505,7 +1505,7 @@ ${recipeLine(recipe, ctx.data.items)}`;
       const cleared = (k) => c[k] === null || c[k] === "";
       if (num(c.open) !== void 0) {
         const open = Math.max(0, Math.round(num(c.open)));
-        if (next.type !== "bulk") throw new ToolError(`${i.name} is counted, so it has no open packs. Change type to bulk first if it should.`);
+        if (next.type !== "bulk") throw new ToolError(`${i.name} is counted. Here, only bulk items can have their open packs set; a unit of a counted item is opened in Collca on the web.`);
         if (open > next.inStock) throw new ToolError(`Only ${next.inStock} in stock, so at most ${next.inStock} can be open.`);
         next.open = open;
         said.push(`open packs ${i.open ?? 0} \u2192 ${open}`);
@@ -1585,7 +1585,7 @@ ${recipeLine(recipe, ctx.data.items)}`;
         if (n < 1 || n > dates.length) throw new ToolError(dates.length ? `position is 1 to ${dates.length}: ${next.name} has ${plural(dates.length, "dated unit")} in stock.` : `${next.name} has nothing in stock to date.`);
         const was = dates[n - 1];
         dates[n - 1] = one.date === null ? null : isoDate(one.date);
-        next.useBy = dates.sort(byDate);
+        next.useBy = sortDates(dates, next.open);
         said.push(`use-by ${was ?? "undated"} \u2192 ${one.date ?? "undated"}`);
       }
       if (Array.isArray(c.opened_at)) {
@@ -1620,11 +1620,7 @@ ${recipeLine(recipe, ctx.data.items)}`;
         next.ordered = c.ordered || void 0;
         said.push(c.ordered ? "marked as ordered" : "no longer marked as ordered");
       }
-      if (next.type !== "bulk") {
-        next.open = void 0;
-        next.packSize = void 0;
-        next.openedAt = void 0;
-      }
+      if (next.type !== "bulk") next.packSize = void 0;
       if (!said.length) return "Nothing to change.";
       await commit(ctx, { items: [next], title: `Changed ${next.name}`, detail: cap(said.join(", ")), itemIds: [i.id], counts: { as: "stock" } });
       if (storeChange) await commitStores(ctx, { save: [storeChange], title: `${storeChange.name}: added the place ${(storeChange.places ?? []).at(-1)}` });

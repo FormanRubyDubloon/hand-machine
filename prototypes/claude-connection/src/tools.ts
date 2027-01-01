@@ -11,7 +11,7 @@
 // Stock, list and recipe rules are the pantry app's own (prototypes/pantry-app/src/model.ts).
 import {
   amountOf, byUseFirst, cap, distance, factsOf, type Counts, entryTotal, haveText, isBulk, isStaple, lower, matchesName, namesOf, needOf, normalise, openUnit, plural,
-  recipeInfo, settle, soldAt, stockOf, categoriesAtoZ, listRows, listTotal, money, withStock, type Items, type Reason,
+  recipeInfo, settle, soldAt, soonest, sortDates, stockOf, categoriesAtoZ, listRows, listTotal, money, withStock, type Items, type Reason,
   aisleKey, aisleLabel, aisleTitle, compareAisles, DEFAULT_AISLES, itemAisle, storeAisles, tagsOf, withAisle, withTags, type AisleValue,
 } from "../../pantry-app/src/model"
 import { unitPair } from "../../shared/src/rows"
@@ -277,8 +277,6 @@ function isoDate(v: unknown): string {
   return s
 }
 
-/** Use-by dates soonest first, undated at the end. */
-const byDate = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1)
 
 const stockDetail = (i: SharedItem) => `${cap(haveText(i))} left${needOf(i) > 0 && isStaple(i) ? " · below minimum, on the list" : ""}`
 
@@ -464,7 +462,7 @@ export const tools: Tool[] = [
         if (filter === "no_price") return !i.price
         if (filter === "estimated_price") return !!i.price && !!i.priceEstimate
         if (filter === "use_soon") {
-          const d = (i.useBy ?? []).find((x): x is string => !!x)
+          const d = soonest(i)
           return i.inStock > 0 && !!d && (new Date(d).getTime() - Date.now()) / 86_400_000 <= 7
         }
         return true
@@ -705,7 +703,7 @@ export const tools: Tool[] = [
       const old = [...(i.useBy ?? [])].slice(0, i.inStock)
       while (old.length < i.inStock) old.push(null)
       const fresh = Array.from({ length: amount }, (_, n) => dates[n] ?? null)
-      const next = { ...withStock(i, i.inStock + amount), useBy: [...old, ...fresh].sort(byDate), entries: settle(i.entries, amount), boughtAt: ctx.now().toISOString().slice(0, 10) }
+      const next = { ...withStock(i, i.inStock + amount), useBy: sortDates([...old, ...fresh], i.open), entries: settle(i.entries, amount), boughtAt: ctx.now().toISOString().slice(0, 10) }
       await commit(ctx, { items: [next], title: `Added ${amountOf(i, amount)}`, detail: stockDetail(normalise(next)), itemIds: [i.id], counts: { as: "stock" } })
       return `Done. ${itemLine(ctx.data.items[i.id], ctx.data.categories, ctx.data.stores)}`
     },
@@ -1026,7 +1024,7 @@ export const tools: Tool[] = [
       const cleared = (k: string) => c[k] === null || c[k] === ""
       if (num(c.open) !== undefined) {
         const open = Math.max(0, Math.round(num(c.open)!))
-        if (next.type !== "bulk") throw new ToolError(`${i.name} is counted, so it has no open packs. Change type to bulk first if it should.`)
+        if (next.type !== "bulk") throw new ToolError(`${i.name} is counted. Here, only bulk items can have their open packs set; a unit of a counted item is opened in Collca on the web.`)
         if (open > next.inStock) throw new ToolError(`Only ${next.inStock} in stock, so at most ${next.inStock} can be open.`)
         next.open = open
         said.push(`open packs ${i.open ?? 0} → ${open}`)
@@ -1092,7 +1090,7 @@ export const tools: Tool[] = [
         if (n < 1 || n > dates.length) throw new ToolError(dates.length ? `position is 1 to ${dates.length}: ${next.name} has ${plural(dates.length, "dated unit")} in stock.` : `${next.name} has nothing in stock to date.`)
         const was = dates[n - 1]
         dates[n - 1] = one.date === null ? null : isoDate(one.date)
-        next.useBy = dates.sort(byDate)
+        next.useBy = sortDates(dates, next.open)
         said.push(`use-by ${was ?? "undated"} → ${one.date ?? "undated"}`)
       }
       if (Array.isArray(c.opened_at)) {
@@ -1118,7 +1116,8 @@ export const tools: Tool[] = [
         next.ordered = c.ordered || undefined
         said.push(c.ordered ? "marked as ordered" : "no longer marked as ordered")
       }
-      if (next.type !== "bulk") { next.open = undefined; next.packSize = undefined; next.openedAt = undefined }
+      // Open ones stay open on a Counted item (1 Jan 2027).
+      if (next.type !== "bulk") next.packSize = undefined
       if (!said.length) return "Nothing to change."
       await commit(ctx, { items: [next], title: `Changed ${next.name}`, detail: cap(said.join(", ")), itemIds: [i.id], counts: { as: "stock" } })
       // A new place for the store: it joins the store's places, after the others.
